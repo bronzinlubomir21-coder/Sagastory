@@ -33,6 +33,7 @@ body {
   flex-direction: column;
 }
 main { flex: 1; }
+
 img, video, svg { max-width: 100%; }
 a { color: var(--accent-2); text-underline-offset: 3px; }
 a:hover { color: #fff; }
@@ -352,3 +353,14 @@ td form { display: inline; }
 .soon-in .langs { justify-content: center; margin-top: 2rem; }
 .site-access { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: center; justify-content: space-between; }
 .site-access p { margin: 0; }
+
+/* Application web (ajoutée à l'écran d'accueil) : le contenu passe sous la barre
+   d'état de l'iPhone, on laisse donc la place de l'heure, de l'encoche et de la barre du bas. */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.top { padding-top: env(safe-area-inset-top); }
+.foot { padding-bottom: calc(2.5rem + env(safe-area-inset-bottom)); }
+.soon-in { padding-top: calc(4rem + env(safe-area-inset-top)); padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+@media (display-mode: standalone) {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { overscroll-behavior-y: none; }
+}

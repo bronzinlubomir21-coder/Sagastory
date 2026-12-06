@@ -24,7 +24,8 @@ log = logging.getLogger("saga")
 
 # Adresses qui restent ouvertes quand le site est fermé au public
 OPEN_PREFIXES = ("/static/", "/setup/", "/admin", "/reinitialiser/", "/langue/", "/stripe/")
-OPEN_PATHS = {"/sante", "/robots.txt", "/deconnexion", "/favicon.ico"}
+OPEN_PATHS = {"/sante", "/robots.txt", "/deconnexion", "/favicon.ico", "/manifest.webmanifest",
+              "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
 OPEN_LANG_PAGES = {"connexion", "mot-de-passe-oublie"}
 
 

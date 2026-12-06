@@ -80,3 +80,22 @@ def test_admin_can_log_in_while_site_is_closed(client):
         assert "Bientôt disponible" not in client.get("/fr/").text
     finally:
         _set("1")
+
+
+def test_web_app_manifest_and_icons_even_when_closed(client):
+    """Ajouté à l'écran d'accueil, le site s'ouvre en plein écran (sans barre de navigateur)."""
+    _set("0")
+    try:
+        r = client.get("/manifest.webmanifest")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/manifest+json")
+        m = r.json()
+        assert m["display"] == "standalone" and m["scope"] == "/" and m["start_url"] == "/app"
+        for icon in m["icons"]:
+            assert client.get(icon["src"]).status_code == 200
+        assert client.get("/apple-touch-icon.png").headers["content-type"] == "image/png"
+        page = client.get("/fr/").text  # page d'attente
+        assert 'rel="manifest"' in page and 'apple-mobile-web-app-capable' in page
+    finally:
+        _set("1")
+    page = client.get("/fr/").text  # site ouvert
+    assert 'rel="manifest"' in page and 'black-translucent' in page

@@ -48,6 +48,50 @@ def health():
     return PlainTextResponse("ok")
 
 
+# --- Application web (écran d'accueil) ------------------------------------------------
+# Ajouté à l'écran d'accueil, le site s'ouvre en plein écran comme une vraie app,
+# sans barre de navigateur (display: standalone).
+
+IMG = Path(__file__).resolve().parent.parent / "static" / "img"
+
+
+@router.get("/manifest.webmanifest")
+def manifest(request: Request):
+    from ..web import static_url
+    lang = request.state.lang
+    body = {
+        "id": "/app",
+        "name": "SagaStory",
+        "short_name": "SagaStory",
+        "description": "Ton idée en une phrase. Une série en épisodes." if lang == "fr"
+        else "Your idea in one sentence. A series in episodes.",
+        "lang": lang,
+        "start_url": "/app",
+        "scope": "/",
+        "display": "standalone",
+        "display_override": ["standalone"],
+        "orientation": "portrait",
+        "background_color": "#0d1016",
+        "theme_color": "#0d1016",
+        "icons": [
+            {"src": static_url("img/icon-192.png"), "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": static_url("img/icon-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": static_url("img/icon-maskable-512.png"), "sizes": "512x512", "type": "image/png",
+             "purpose": "maskable"},
+        ],
+    }
+    import json
+    return Response(json.dumps(body, ensure_ascii=False), media_type="application/manifest+json",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/apple-touch-icon.png")
+@router.get("/apple-touch-icon-precomposed.png")
+def apple_touch_icon():
+    return FileResponse(IMG / "apple-touch-icon.png", media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
 @router.get("/robots.txt")
 def robots():
     if not cfg.get_bool("indexing_enabled"):
