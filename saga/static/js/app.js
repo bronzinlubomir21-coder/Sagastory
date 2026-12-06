@@ -72,7 +72,22 @@
     });
   }
 
+  // Apparition douce des blocs au défilement (rien si l'appareil demande moins d'animations).
+  function reveal() {
+    var items = document.querySelectorAll(".reveal");
+    if (!items.length || !("IntersectionObserver" in window)) { return; }
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) { return; }
+    document.documentElement.classList.add("js");
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    Array.prototype.forEach.call(items, function (el) { io.observe(el); });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    reveal();
     Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), poll);
     Array.prototype.forEach.call(document.querySelectorAll("[data-share-video]"), shareButton);
     Array.prototype.forEach.call(document.querySelectorAll("form[data-confirm]"), confirmForm);

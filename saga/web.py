@@ -17,6 +17,7 @@ from . import settings_store as cfg
 from .config import get_settings
 from .db import get_db, utcnow
 from .i18n import UI_LANG_NAMES, UI_LANGS, translate
+from .icons import icon
 from .models import User, UserSession
 from .plans import genre_name, plan_name
 from .security import (CSRF_COOKIE, SESSION_COOKIE, csrf_valid, hash_ip, new_token,
@@ -184,6 +185,7 @@ def render(request: Request, name: str, status_code: int = 200, **ctx):
         "lang_path": lambda other: lang_path(request.url.path, other),
         "ui_langs": UI_LANG_NAMES,
         "static": static_url,
+        "icon": icon,
         "base_url": get_settings().base_url,
         "contact_email": cfg.get("contact_email"),
         "path": request.url.path,

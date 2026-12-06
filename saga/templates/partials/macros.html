@@ -30,13 +30,16 @@
   {% if plan.price_cents %}<span class="price">{{ eur(plan.price_cents) }}</span><span class="per">{{ _("/mois") }}</span>{% else %}<span class="price">{{ eur(0) }}</span>{% endif %}
 {%- endmacro %}
 
-{% macro story_phone(caption, label) -%}
-<div class="phone" aria-hidden="true">
-  <div class="phone-screen">
-    <span class="phone-ai">{{ label }}</span>
-    <span class="phone-title">{{ _("Le phare oublié") }}</span>
-    <span class="phone-caption">{{ caption }}</span>
-    <span class="phone-end">{{ _("À suivre…") }}</span>
-  </div>
-</div>
+{# Affiche d'épisode verticale (illustration en aplats, aucune personne réelle) #}
+{% macro poster(img, title, ep, caption, cls="", lazy=True) -%}
+<figure class="poster {{ cls }}">
+  <img src="{{ static('img/posters/' ~ img ~ '.svg') }}" alt="" width="360" height="640"{% if lazy %} loading="lazy"{% endif %}>
+  <span class="poster-ai">{{ _("Généré par IA") }}</span>
+  <figcaption>
+    <span class="poster-ep">{{ _("Épisode {n}", n=ep) }}</span>
+    <strong class="poster-title">{{ title }}</strong>
+  </figcaption>
+  {% if caption %}<p class="poster-cap">{{ caption }}</p>{% endif %}
+  <span class="poster-next">{{ _("À suivre…") }}</span>
+</figure>
 {%- endmacro %}

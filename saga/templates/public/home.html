@@ -1,72 +1,196 @@
 {% extends "base.html" %}
 {% import "partials/macros.html" as m with context %}
 {% block title %}SagaStory · {{ _("Ton idée devient une série TikTok") }}{% endblock %}
+{% set start_url = '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' %}
 {% block main %}
 <section class="hero">
   <div class="wrap hero-in">
-    <div class="hero-text">
-      <p class="eyebrow">{{ _("Séries TikTok faites par l'IA") }}</p>
-      <h1>{{ _("Ton idée en une phrase. Une série en épisodes.") }}</h1>
+    <div class="hero-text reveal">
+      <p class="pill"><span class="pill-dot" aria-hidden="true"></span>{{ _("Séries TikTok faites par l'IA") }}</p>
+      <h1 class="hero-title">{{ _("Ton idée en une phrase.") }} <em>{{ _("Une série en épisodes.") }}</em></h1>
       <p class="lead">{{ _("SagaStory écrit l'histoire, crée les images, enregistre la voix et monte une vidéo verticale prête pour TikTok. À la fin de chaque épisode, tu choisis la suite parmi 3 idées.") }}</p>
+      <div class="prompt" aria-hidden="true">
+        <span class="prompt-label">{{ icon("pen-line") }} {{ _("Ton idée") }}</span>
+        <span class="prompt-text">{{ _("Un phare s'allume tout seul chaque nuit sur une île déserte.") }}<span class="caret"></span></span>
+      </div>
       <p class="actions">
-        <a class="btn btn-lg" href="{{ '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' }}">{{ _("Créer ma première histoire") }}</a>
-        <a class="btn btn-ghost btn-lg" href="/{{ lang }}/exemples">{{ _("Voir des exemples") }}</a>
+        <a class="btn btn-lg" href="{{ start_url }}">{{ _("Créer ma première histoire") }} {{ icon("arrow-right") }}</a>
+        <a class="btn btn-ghost btn-lg" href="/{{ lang }}/exemples">{{ icon("play") }} {{ _("Voir des exemples") }}</a>
       </p>
-      <p class="muted small">{{ _("Gratuit : 1 vidéo par mois, sans carte bancaire.") }}</p>
+      <p class="muted small hero-note">{{ icon("check") }} {{ _("Gratuit : 1 vidéo par mois, sans carte bancaire.") }}</p>
     </div>
-    {{ m.story_phone(_("Chaque nuit, la lumière s'allume. Pourtant, personne n'y vit depuis vingt ans."), _("Généré par IA")) }}
+    <div class="reel" aria-hidden="true">
+      {{ m.poster("ville", _("Néons sous la pluie"), 4, "", "reel-left") }}
+      {{ m.poster("phare", _("Le phare oublié"), 1, _("Chaque nuit, la lumière s'allume. Pourtant, personne n'y vit depuis vingt ans."), "reel-main", lazy=False) }}
+      {{ m.poster("foret", _("La forêt qui murmure"), 2, "", "reel-right") }}
+    </div>
   </div>
 </section>
 
-<section class="wrap pad">
-  <h2 class="center">{{ _("Comment ça marche") }}</h2>
-  <ol class="steps">
-    <li><h3>{{ _("Écris ton idée") }}</h3><p>{{ _("Une phrase suffit : « Un phare s'allume tout seul chaque nuit sur une île déserte. »") }}</p></li>
-    <li><h3>{{ _("SagaStory fabrique l'épisode") }}</h3><p>{{ _("Histoire, images, voix off, musique et sous-titres, en quelques minutes.") }}</p></li>
-    <li><h3>{{ _("Publie, puis choisis la suite") }}</h3><p>{{ _("Télécharge la vidéo, publie-la sur TikTok, puis choisis la suite parmi 3 propositions.") }}</p></li>
-  </ol>
+<section class="strip" aria-label="{{ _('Dans chaque vidéo') }}">
+  <ul class="wrap strip-in">
+    <li>{{ icon("smartphone") }} {{ _("Format vertical 9:16") }}</li>
+    <li>{{ icon("image") }} {{ _("Images créées pour ton histoire") }}</li>
+    <li>{{ icon("mic") }} {{ _("Voix off et musique") }}</li>
+    <li>{{ icon("captions") }} {{ _("Sous-titres lisibles") }}</li>
+    <li>{{ icon("languages") }} {{ _("Près de 50 langues") }}</li>
+  </ul>
+</section>
+
+<section class="section" id="comment">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="eyebrow">{{ _("Comment ça marche") }}</p>
+      <h2>{{ _("Trois étapes.") }} <em>{{ _("Quelques minutes.") }}</em></h2>
+    </div>
+
+    <div class="step reveal">
+      <div class="step-text">
+        <span class="step-n">01</span>
+        <h3>{{ _("Écris ton idée") }}</h3>
+        <p>{{ _("Une phrase suffit : « Un phare s'allume tout seul chaque nuit sur une île déserte. »") }}</p>
+      </div>
+      <div class="step-visual">
+        <div class="mock mock-idea">
+          <p class="mock-label">{{ _("Nouvelle histoire") }}</p>
+          <p class="mock-input">{{ _("Un phare s'allume tout seul chaque nuit sur une île déserte.") }}<span class="caret"></span></p>
+          <p class="mock-chips"><span>{{ _("Mystère") }}</span><span>{{ _("Français") }}</span><span>{{ _("Voix off") }}</span></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="step step-flip reveal">
+      <div class="step-text">
+        <span class="step-n">02</span>
+        <h3>{{ _("SagaStory fabrique l'épisode") }}</h3>
+        <p>{{ _("Histoire, images, voix off, musique et sous-titres, en quelques minutes.") }}</p>
+      </div>
+      <div class="step-visual">
+        <div class="mock mock-make">
+          <ul class="make-list">
+            <li class="done">{{ icon("book-open") }} {{ _("Histoire écrite") }} {{ icon("check", "make-ok") }}</li>
+            <li class="done">{{ icon("image") }} {{ _("Images créées") }} {{ icon("check", "make-ok") }}</li>
+            <li class="done">{{ icon("mic") }} {{ _("Voix off enregistrée") }} {{ icon("check", "make-ok") }}</li>
+            <li class="now">{{ icon("clapperboard") }} {{ _("Montage de la vidéo") }} <span class="make-pct">82 %</span></li>
+          </ul>
+          <div class="make-bar"><span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step reveal">
+      <div class="step-text">
+        <span class="step-n">03</span>
+        <h3>{{ _("Publie, puis choisis la suite") }}</h3>
+        <p>{{ _("Télécharge la vidéo, publie-la sur TikTok, puis choisis la suite parmi 3 propositions.") }}</p>
+      </div>
+      <div class="step-visual">
+        <div class="mock mock-next">
+          <p class="mock-label">{{ icon("git-branch") }} {{ _("Et ensuite ?") }}</p>
+          <ol class="next-list">
+            <li class="picked"><b>A</b> {{ _("Une barque accoste au pied du phare.") }}</li>
+            <li><b>B</b> {{ _("Le gardien disparu laisse un carnet.") }}</li>
+            <li><b>C</b> {{ _("La lumière se met à clignoter un message.") }}</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="eyebrow">{{ _("Pensé pour les séries") }}</p>
+      <h2>{{ _("Tout ce qu'il faut pour donner envie") }} <em>{{ _("de voir la suite.") }}</em></h2>
+    </div>
+    <div class="bento">
+      <article class="tile tile-wide reveal">
+        <div>
+          <span class="tile-ico">{{ icon("git-branch") }}</span>
+          <h3>{{ _("C'est toi qui choisis la suite") }}</h3>
+          <p>{{ _("À la fin de chaque épisode, 3 idées de suite. Ta série avance dans la direction que tu veux.") }}</p>
+        </div>
+        <div class="tile-posters" aria-hidden="true">
+          <img src="{{ static('img/posters/phare.svg') }}" alt="" width="90" height="160" loading="lazy">
+          <img src="{{ static('img/posters/ville.svg') }}" alt="" width="90" height="160" loading="lazy">
+          <img src="{{ static('img/posters/foret.svg') }}" alt="" width="90" height="160" loading="lazy">
+        </div>
+      </article>
+      <article class="tile reveal">
+        <span class="tile-ico">{{ icon("user-round") }}</span>
+        <h3>{{ _("Des personnages fidèles") }}</h3>
+        <p>{{ _("Les visages et les lieux restent les mêmes d'un épisode à l'autre.") }}</p>
+      </article>
+      <article class="tile reveal">
+        <span class="tile-ico">{{ icon("languages") }}</span>
+        <h3>{{ _("Dans ta langue") }}</h3>
+        <p>{{ _("Les histoires s'écrivent et se racontent dans près de 50 langues.") }}</p>
+        <p class="langs-chips" aria-hidden="true"><span>FR</span><span>EN</span><span>ES</span><span>DE</span><span>IT</span><span>PT</span><span>…</span></p>
+      </article>
+      <article class="tile reveal">
+        <span class="tile-ico">{{ icon("smartphone") }}</span>
+        <h3>{{ _("Prêt pour TikTok") }}</h3>
+        <p>{{ _("Format vertical, sous-titres lisibles, carton « À suivre… » pour donner envie de la suite.") }}</p>
+      </article>
+      <article class="tile reveal">
+        <span class="tile-ico">{{ icon("shield-check") }}</span>
+        <h3>{{ _("Transparent et sûr") }}</h3>
+        <p>{{ _("Mention « Généré par IA » dans chaque vidéo, musique libre de droits, aucune personne réelle.") }}</p>
+      </article>
+    </div>
+  </div>
 </section>
 
 {% if examples %}
-<section class="wrap pad">
-  <h2 class="center">{{ _("Exemples") }}</h2>
-  <div class="examples">
-    {% for ep in examples %}
-      <figure class="example"><video src="/exemple/{{ ep.id }}.mp4" poster="/exemple/{{ ep.id }}.jpg" controls playsinline preload="none"></video>
-        <figcaption>{{ ep.story.title }} · #{{ ep.number }}</figcaption></figure>
-    {% endfor %}
+<section class="section">
+  <div class="wrap">
+    <div class="section-head section-head-row reveal">
+      <div><p class="eyebrow">{{ _("Exemples") }}</p><h2>{{ _("Des épisodes faits avec SagaStory") }}</h2></div>
+      <a class="more" href="/{{ lang }}/exemples">{{ _("Tous les exemples") }} {{ icon("arrow-right") }}</a>
+    </div>
+    <div class="examples">
+      {% for ep in examples %}
+        <figure class="example"><video src="/exemple/{{ ep.id }}.mp4" poster="/exemple/{{ ep.id }}.jpg" controls playsinline preload="none"></video>
+          <figcaption>{{ ep.story.title }} · #{{ ep.number }}</figcaption></figure>
+      {% endfor %}
+    </div>
   </div>
-  <p class="center"><a href="/{{ lang }}/exemples">{{ _("Tous les exemples") }}</a></p>
 </section>
 {% endif %}
 
-<section class="wrap pad">
-  <div class="features">
-    <div><h3>{{ _("Dans ta langue") }}</h3><p>{{ _("Les histoires s'écrivent et se racontent dans près de 50 langues.") }}</p></div>
-    <div><h3>{{ _("Des personnages fidèles") }}</h3><p>{{ _("Les visages et les lieux restent les mêmes d'un épisode à l'autre.") }}</p></div>
-    <div><h3>{{ _("Prêt pour TikTok") }}</h3><p>{{ _("Format vertical, sous-titres lisibles, carton « À suivre… » pour donner envie de la suite.") }}</p></div>
-    <div><h3>{{ _("Transparent et sûr") }}</h3><p>{{ _("Mention « Généré par IA » dans chaque vidéo, musique libre de droits, aucune personne réelle.") }}</p></div>
+<section class="section">
+  <div class="wrap">
+    <div class="section-head section-head-row reveal">
+      <div><p class="eyebrow">{{ _("Tarifs") }}</p><h2>{{ _("Des forfaits simples") }}</h2></div>
+      <a class="more" href="/{{ lang }}/tarifs">{{ _("Comparer les forfaits") }} {{ icon("arrow-right") }}</a>
+    </div>
+    <div class="plans plans-mini">
+      {% for key in ['free'] + paid_plans|list %}{% set plan = plans[key] %}
+        <a class="plan{% if key == 'pro' %} plan-reco{% endif %}" href="/{{ lang }}/tarifs">
+          {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
+          <h3>{{ plan_name(key) }}</h3>
+          <p>{{ m.plan_price(plan) }}</p>
+          <p class="muted small">{{ _("{n} vidéos par mois", n=plan.monthly_videos) if plan.monthly_videos > 1 else _("{n} vidéo par mois", n=plan.monthly_videos) }}</p>
+        </a>
+      {% endfor %}
+    </div>
   </div>
 </section>
 
-<section class="wrap pad">
-  <h2 class="center">{{ _("Des forfaits simples") }}</h2>
-  <div class="plans plans-mini">
-    {% for key in ['free'] + paid_plans|list %}{% set plan = plans[key] %}
-      <a class="plan{% if key == 'pro' %} plan-reco{% endif %}" href="/{{ lang }}/tarifs">
-        {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
-        <h3>{{ plan_name(key) }}</h3>
-        <p>{{ m.plan_price(plan) }}</p>
-        <p class="muted small">{{ _("{n} vidéos par mois", n=plan.monthly_videos) if plan.monthly_videos > 1 else _("{n} vidéo par mois", n=plan.monthly_videos) }}</p>
-      </a>
-    {% endfor %}
+<section class="section section-tight">
+  <div class="wrap">
+    <div class="cta reveal">
+      <div class="cta-text">
+        <h2>{{ _("Prêt à lancer ta série ?") }}</h2>
+        <p class="lead">{{ _("Ta première vidéo est offerte.") }}</p>
+        <p class="actions"><a class="btn btn-lg" href="{{ start_url }}">{{ _("Créer ma première histoire") }} {{ icon("arrow-right") }}</a></p>
+      </div>
+      <div class="cta-posters" aria-hidden="true">
+        <img src="{{ static('img/posters/foret.svg') }}" alt="" width="120" height="213" loading="lazy">
+        <img src="{{ static('img/posters/phare.svg') }}" alt="" width="120" height="213" loading="lazy">
+      </div>
+    </div>
   </div>
-  <p class="center"><a href="/{{ lang }}/tarifs">{{ _("Comparer les forfaits") }}</a></p>
-</section>
-
-<section class="wrap narrow pad center">
-  <h2>{{ _("Prêt à lancer ta série ?") }}</h2>
-  <p class="lead">{{ _("Ta première vidéo est offerte.") }}</p>
-  <p><a class="btn btn-lg" href="{{ '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' }}">{{ _("Créer ma première histoire") }}</a></p>
 </section>
 {% endblock %}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}SagaStory{% endblock %}</title>
   <meta name="description" content="{% block description %}{{ _("Une idée en une phrase devient une série de vidéos TikTok en épisodes : histoire, images, voix et sous-titres faits par l'IA.") }}{% endblock %}">
-  <meta name="theme-color" content="#0d1016">
+  <meta name="theme-color" content="#0b0d12">
   {% block robots %}{% endblock %}
   <link rel="icon" href="{{ static('img/favicon.svg') }}" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -14,6 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SagaStory">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/fraunces-latin-full-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ static('css/site.css') }}">
   <script src="{{ static('js/app.js') }}" defer></script>
 </head>
@@ -24,6 +26,7 @@
       <a class="logo" href="{{ '/app' if user else '/' ~ lang ~ '/' }}" aria-label="SagaStory">
         <img src="{{ static('img/logo.svg') }}" alt="" width="28" height="28"><span>Saga<b>Story</b></span>
       </a>
+      {% block top_cta %}{% if user %}<a class="btn btn-sm top-cta" href="/app/nouvelle">{{ _("Nouvelle histoire") }}</a>{% else %}<a class="btn btn-sm top-cta" href="/{{ lang }}/inscription">{{ _("Essayer gratuitement") }}</a>{% endif %}{% endblock %}
       <nav class="nav" aria-label="{{ _('Menu') }}">
         {% block nav %}
         {% if user %}
@@ -46,27 +49,47 @@
   {% if flash %}<div class="wrap"><p class="flash{% if flash_error %} flash-error{% endif %}" role="status">{{ flash }}</p></div>{% endif %}
   <main id="main">{% block main %}{% endblock %}</main>
   <footer class="foot">
-    <div class="wrap foot-in">
-      <div>
-        <p class="logo logo-sm"><img src="{{ static('img/logo.svg') }}" alt="" width="20" height="20"><span>Saga<b>Story</b></span></p>
-        <p class="muted small">{{ _("Les vidéos SagaStory sont générées par IA et marquées comme telles.") }}</p>
+    <div class="wrap">
+      <div class="foot-in">
+        <div class="foot-brand">
+          <p class="logo logo-sm"><img src="{{ static('img/logo.svg') }}" alt="" width="22" height="22"><span>Saga<b>Story</b></span></p>
+          <p class="muted small">{{ _("Les vidéos SagaStory sont générées par IA et marquées comme telles.") }}</p>
+        </div>
+        <nav class="foot-col" aria-label="{{ _('Produit') }}">
+          <h2>{{ _("Produit") }}</h2>
+          <ul>
+            <li><a href="/{{ lang }}/exemples">{{ _("Exemples") }}</a></li>
+            <li><a href="/{{ lang }}/tarifs">{{ _("Tarifs") }}</a></li>
+            <li><a href="/{{ lang }}/partenaires">{{ _("Partenaires") }}</a></li>
+          </ul>
+        </nav>
+        <nav class="foot-col" aria-label="{{ _('Aide') }}">
+          <h2>{{ _("Aide") }}</h2>
+          <ul>
+            <li><a href="/{{ lang }}/aide">{{ _("Questions fréquentes") }}</a></li>
+            <li><a href="/{{ lang }}/contact">{{ _("Contact") }}</a></li>
+            <li><a href="/{{ lang }}/contact?kind=report">{{ _("Signaler un contenu") }}</a></li>
+          </ul>
+        </nav>
+        <nav class="foot-col foot-links" aria-label="{{ _('Informations') }}">
+          <h2>{{ _("Légal") }}</h2>
+          <ul>
+            <li><a href="/{{ lang }}/mentions-legales">{{ _("Mentions légales") }}</a></li>
+            <li><a href="/{{ lang }}/cgu">{{ _("CGU") }}</a></li>
+            <li><a href="/{{ lang }}/cgv">{{ _("CGV") }}</a></li>
+            <li><a href="/{{ lang }}/confidentialite">{{ _("Confidentialité") }}</a></li>
+            <li><a href="/{{ lang }}/cookies">{{ _("Cookies") }}</a></li>
+          </ul>
+        </nav>
       </div>
-      <nav class="foot-links" aria-label="{{ _('Informations') }}">
-        <a href="/{{ lang }}/aide">{{ _("Aide") }}</a>
-        <a href="/{{ lang }}/contact">{{ _("Contact") }}</a>
-        <a href="/{{ lang }}/contact?kind=report">{{ _("Signaler un contenu") }}</a>
-        <a href="/{{ lang }}/partenaires">{{ _("Partenaires") }}</a>
-        <a href="/{{ lang }}/mentions-legales">{{ _("Mentions légales") }}</a>
-        <a href="/{{ lang }}/cgu">{{ _("CGU") }}</a>
-        <a href="/{{ lang }}/cgv">{{ _("CGV") }}</a>
-        <a href="/{{ lang }}/confidentialite">{{ _("Confidentialité") }}</a>
-        <a href="/{{ lang }}/cookies">{{ _("Cookies") }}</a>
-      </nav>
-      <p class="langs">
-        {% for code, name in ui_langs.items() %}
-          {% if code == lang %}<strong>{{ name }}</strong>{% else %}<a href="{{ lang_path(code) }}" hreflang="{{ code }}" lang="{{ code }}">{{ name }}</a>{% endif %}
-        {% endfor %}
-      </p>
+      <div class="foot-bottom">
+        <p class="muted small">© {{ now.year }} SagaStory</p>
+        <p class="langs">
+          {% for code, name in ui_langs.items() %}
+            {% if code == lang %}<strong>{{ name }}</strong>{% else %}<a href="{{ lang_path(code) }}" hreflang="{{ code }}" lang="{{ code }}">{{ name }}</a>{% endif %}
+          {% endfor %}
+        </p>
+      </div>
     </div>
   </footer>
 </body>

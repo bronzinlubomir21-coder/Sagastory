@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a0a14"/>
+      <stop offset=".55" stop-color="#231236"/>
+      <stop offset=".8" stop-color="#7a2346"/>
+    </linearGradient>
+    <linearGradient id="street" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1420"/>
+      <stop offset="1" stop-color="#08070c"/>
+    </linearGradient>
+    <linearGradient id="refl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7a59" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ff7a59" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0"/></filter>
+  </defs>
+  <rect width="360" height="640" fill="url(#sky)"/>
+  <g fill="#2a1840">
+    <path d="M0 300h40v-60h30v80h20V200h46v200H0z"/>
+    <path d="M140 420V180h24v-30h20v30h26v240z"/>
+    <path d="M210 420V250h50v-40h40v210z"/>
+    <path d="M296 420V280h64v140z"/>
+  </g>
+  <g fill="#0d0816">
+    <path d="M0 470V330h52v-30h34v170z"/>
+    <path d="M86 470V360h60v110z"/>
+    <path d="M230 470V320h44v-24h36v174z"/>
+    <path d="M310 470V350h50v120z"/>
+  </g>
+  <g fill="#ffb36b" opacity=".85">
+    <rect x="12" y="350" width="6" height="8"/><rect x="28" y="370" width="6" height="8"/><rect x="60" y="320" width="6" height="8"/>
+    <rect x="96" y="380" width="6" height="8"/><rect x="120" y="400" width="6" height="8"/><rect x="240" y="340" width="6" height="8"/>
+    <rect x="256" y="370" width="6" height="8"/><rect x="286" y="310" width="6" height="8"/><rect x="330" y="380" width="6" height="8"/>
+    <rect x="150" y="200" width="5" height="7"/><rect x="176" y="240" width="5" height="7"/><rect x="222" y="270" width="5" height="7"/>
+  </g>
+  <rect x="246" y="300" width="60" height="16" rx="3" fill="none" stroke="#ff5f8a" stroke-width="2.5"/>
+  <rect x="252" y="305" width="48" height="6" rx="2" fill="#ff5f8a" opacity=".55"/>
+  <path d="M0 470h360v170H0z" fill="url(#street)"/>
+  <path d="M246 476h60l20 164h-100z" fill="url(#refl)" opacity=".6"/>
+  <g stroke="#cfc6ff" stroke-opacity=".28" stroke-width="1" stroke-linecap="round">
+    <path d="M20 40l-6 22M70 120l-6 22M130 60l-6 22M190 140l-6 22M250 50l-6 22M310 130l-6 22M40 230l-6 22M100 300l-6 22M160 260l-6 22M220 210l-6 22M280 250l-6 22M340 300l-6 22M60 520l-6 22M150 560l-6 22M300 540l-6 22"/>
+  </g>
+  <g fill="#050407">
+    <path d="M168 556c0-14 4-34 8-46h10c4 12 8 32 8 46z"/>
+    <circle cx="181" cy="498" r="8"/>
+    <path d="M150 486c6-22 56-22 62 0z"/>
+    <path d="M180.5 486v-8" stroke="#050407" stroke-width="2"/>
+  </g>
+  <rect width="360" height="640" filter="url(#grain)"/>
+</svg>
