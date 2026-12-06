@@ -8,6 +8,8 @@ from saga.db import new_session
 from saga.models import PromoCode, User
 from saga.services import promo
 
+from conftest import signup
+
 
 def _code(**kw):
     base = dict(code="TEST", kind="percent", percent=0, months=0, forever=False, paid_months=0, free_months=0,
@@ -86,3 +88,34 @@ def test_admin_key_check_catches_stripe_public_key():
     assert key_problem("stripe_secret_key", "") is None
     assert key_problem("stripe_webhook_secret", "pk_" + "test_abc") == "stripe_bad_whsec"
     assert key_problem("stripe_webhook_secret", "whsec_" + "abc") is None
+
+
+def test_checkout_sends_only_parameters_stripe_accepts(client, monkeypatch):
+    """Stripe refuse désormais payment_method_types : les moyens de paiement viennent du tableau de bord."""
+    from types import SimpleNamespace
+
+    from saga.db import new_session
+    from saga.services import billing
+    sent = []
+
+    class FakeSessions:
+        def create(self, params):
+            sent.append(params)
+            return SimpleNamespace(url="https://checkout.stripe.com/c/pay/test")
+
+    fake = SimpleNamespace(v1=SimpleNamespace(checkout=SimpleNamespace(sessions=FakeSessions())))
+    monkeypatch.setattr(billing, "client", lambda db=None: fake)
+    monkeypatch.setattr(billing, "ensure_customer", lambda db, user: "cus_test")
+    monkeypatch.setattr(billing, "price_id", lambda key, db=None: "price_test")
+    from sqlalchemy import select
+    email = signup(client)
+    db = new_session()
+    try:
+        user = db.scalar(select(User).where(User.email == email))
+        assert billing.checkout_plan(db, user, "essentiel", None).startswith("https://checkout.stripe.com")
+        assert billing.checkout_pack(db, user, "pack_hd").startswith("https://checkout.stripe.com")
+    finally:
+        db.close()
+    assert len(sent) == 2
+    for params in sent:
+        assert "payment_method_types" not in params

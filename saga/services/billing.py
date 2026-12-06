@@ -187,7 +187,7 @@ def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -
         "mode": "subscription", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
         "line_items": [{"price": price_id(plan, db), "quantity": 1}], "success_url": success,
         "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
-        "payment_method_types": ["card"], "metadata": meta,
+        "metadata": meta,
         "subscription_data": {"metadata": meta},
     }
     discounts = []
@@ -224,7 +224,7 @@ def checkout_pack(db: Session, user: User, pack: str) -> str:
         "mode": "payment", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
         "line_items": [{"price": price_id(pack, db), "quantity": 1}], "success_url": success,
         "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
-        "payment_method_types": ["card"], "invoice_creation": {"enabled": True}, "metadata": meta,
+        "invoice_creation": {"enabled": True}, "metadata": meta,
     })
     audit.log(db, user.customer_no, "consentement_paiement", pack,
               cgv="acceptées", retractation="renonciation pour la vidéo fabriquée immédiatement")
