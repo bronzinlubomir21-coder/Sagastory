@@ -9,50 +9,23 @@ sous le nom de domaine de `BASE_URL` (sagastory.fr) : il refuse tout autre nom.
 Chez Hostinger, dans la zone DNS de sagastory.fr, faire pointer `@` et `www`
 (enregistrements A) vers l'adresse IP du serveur.
 
-## 2. Réglages
+## 2. Démarrer
 
-Sur le serveur, dans le dossier du projet :
+Le projet s'installe avec le gestionnaire Docker de Hostinger, depuis ce dépôt GitHub
+(branche `master`, gardée identique à `main`). Variables à donner au projet, jamais
+dans Git : `SECRET_KEY`, `POSTGRES_PASSWORD`, `SETUP_TOKEN` (valeurs au hasard).
 
-```bash
-cp .env.example .env
-```
+## 3. HTTPS avec le Caddy de GangScan
 
-Remplir `.env` : `SECRET_KEY`, `POSTGRES_PASSWORD` et `SETUP_TOKEN` avec des valeurs
-au hasard. Ce fichier reste sur le serveur, jamais dans Git.
+Le serveur a déjà un Caddy (projet `gangscan`, dépôt Vulnerabilite) qui tient les ports
+80 et 443. Il a un bloc à part pour sagastory.fr et rejoint le réseau Docker `edge`,
+où le site SagaStory s'appelle `sagastory-web`. Installer `gangscan` d'abord (il crée
+le réseau `edge`), puis `sagastory`. Caddy obtient tout seul le certificat HTTPS.
 
-## 3. Démarrer
+## 4. Site fermé au départ
 
-```bash
-docker compose up -d --build
-```
-
-Le site écoute seulement sur le serveur lui-même (port 8100), pas sur Internet.
-
-## 4. HTTPS avec le Caddy déjà présent
-
-Le serveur a déjà un Caddy (celui de GangScan) qui tient les ports 80 et 443.
-On lui ajoute un bloc à part pour sagastory.fr, sans toucher au bloc de
-gangnairobi.tech :
-
-```bash
-docker network connect <réseau-du-caddy> sagastory-web-1
-```
-
-```caddyfile
-sagastory.fr {
-    encode gzip
-    request_body {
-        max_size 2MB
-    }
-    reverse_proxy sagastory-web-1:8000
-}
-
-www.sagastory.fr {
-    redir https://sagastory.fr{uri} permanent
-}
-```
-
-Puis recharger Caddy. Caddy obtient tout seul le certificat HTTPS.
+Tant que l'admin n'a pas cliqué sur « Ouvrir le site au public » (tableau de bord),
+les visiteurs voient « Bientôt disponible ». L'admin connecté voit tout le site.
 
 ## 5. Compte admin
 

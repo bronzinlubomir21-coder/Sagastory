@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>SagaStory · {{ _("Bientôt disponible") }}</title>
+  <meta name="theme-color" content="#0d1016">
+  <link rel="icon" href="{{ static('img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static('css/site.css') }}">
+</head>
+<body class="soon">
+  <main class="wrap narrow soon-in">
+    <p class="logo"><img src="{{ static('img/logo.svg') }}" alt="" width="40" height="40"><span>Saga<b>Story</b></span></p>
+    <h1>{{ _("Bientôt disponible") }}</h1>
+    <p class="lead">{{ _("Ton idée en une phrase. Une série en épisodes.") }}</p>
+    <p class="muted">{{ _("SagaStory écrit l'histoire, crée les images, enregistre la voix et monte une vidéo verticale prête pour TikTok. À la fin de chaque épisode, tu choisis la suite parmi 3 idées.") }}</p>
+    <p class="muted small">{{ _("Une question ?") }} <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+    <p class="langs">{% for code, name in ui_langs.items() %}{% if code == lang %}<strong>{{ name }}</strong>{% else %}<a href="/langue/{{ code }}?next=/{{ code }}/" hreflang="{{ code }}" lang="{{ code }}">{{ name }}</a>{% endif %}{% endfor %}</p>
+  </main>
+</body>
+</html>

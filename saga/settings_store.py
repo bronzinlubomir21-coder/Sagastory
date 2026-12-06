@@ -47,6 +47,8 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     "min_age": ("15", False, None),
     "max_signups_per_ip": ("3", False, None),
     "indexing_enabled": ("0", False, None),
+    # Site fermé : le public voit « Bientôt disponible », l'admin voit tout
+    "site_public": ("0", False, None),
     # Paiement
     "stripe_secret_key": ("", True, "stripe_secret_key"),
     "stripe_webhook_secret": ("", True, "stripe_webhook_secret"),

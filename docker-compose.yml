@@ -1,16 +1,20 @@
 # SagaStory en production : site, worker vidéo, tâches automatiques, PostgreSQL et Redis.
-# Le certificat HTTPS et le nom de domaine sont gérés par le Caddy déjà présent sur le
-# serveur (voir DEPLOY.md) : ce fichier n'ouvre aucun port public.
+# Le HTTPS et le nom de domaine sagastory.fr sont gérés par le Caddy du projet GangScan,
+# qui rejoint le réseau « edge » : ce fichier n'ouvre aucun port public.
+# Les valeurs ${...} viennent des variables d'environnement du projet (jamais dans Git).
 name: sagastory
 
 x-app: &app
   build: .
   image: sagastory:latest
   restart: unless-stopped
-  env_file: .env
   environment:
     BASE_URL: ${BASE_URL:-https://sagastory.fr}
-    DATABASE_URL: postgresql+psycopg://saga:${POSTGRES_PASSWORD}@db:5432/saga
+    COOKIE_SECURE: "true"
+    SECRET_KEY: ${SECRET_KEY:?SECRET_KEY manquant}
+    SETUP_TOKEN: ${SETUP_TOKEN:-}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-contact@sagastory.fr}
+    DATABASE_URL: postgresql+psycopg://saga:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}@db:5432/saga
     REDIS_URL: redis://redis:6379/0
     JOBS_MODE: rq
     DATA_DIR: /data
@@ -25,8 +29,10 @@ x-app: &app
 services:
   web:
     <<: *app
-    ports:
-      - "127.0.0.1:8100:8000"
+    networks:
+      default:
+      edge:
+        aliases: [sagastory-web]
 
   worker:
     <<: *app
@@ -36,7 +42,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "3"
+          cpus: "1.5"
           memory: 3g
 
   scheduler:
@@ -51,7 +57,7 @@ services:
     environment:
       POSTGRES_DB: saga
       POSTGRES_USER: saga
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -66,6 +72,11 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redisdata:/data
+
+networks:
+  edge:
+    external: true
+    name: edge
 
 volumes:
   pgdata:

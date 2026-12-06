@@ -37,6 +37,7 @@ def app():
     create_all()
     s = new_session()
     cfg.set_value(s, "max_signups_per_ip", "1000")  # tous les tests viennent de la même adresse
+    cfg.set_value(s, "site_public", "1")  # les tests visent le site ouvert
     s.commit()
     s.close()
     return application

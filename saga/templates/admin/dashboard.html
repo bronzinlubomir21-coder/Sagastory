@@ -1,7 +1,24 @@
 {% extends "admin/base_admin.html" %}
+{% import "partials/macros.html" as m with context %}
 {% block title %}Tableau de bord · Admin{% endblock %}
 {% block admin %}
 <h1>Tableau de bord</h1>
+<div class="card site-access">
+  {% if site_public %}
+    <p><strong class="ok">● Site ouvert au public.</strong> Tout le monde peut s'inscrire et payer.</p>
+    <form method="post" action="/admin/site" data-confirm="Fermer le site ? Les visiteurs verront « Bientôt disponible ».">
+      {{ m.csrf_field() }}<input type="hidden" name="action" value="close">
+      <button class="btn btn-ghost btn-sm" type="submit">Fermer le site</button>
+    </form>
+  {% else %}
+    <p><strong class="todo">● Site fermé.</strong> Les visiteurs voient « Bientôt disponible ». Toi seul (admin connecté) vois tout le site.</p>
+    {% if checks|rejectattr(1)|list|length > 2 %}<p class="small muted">Il reste des points en rouge dans « Avant d'ouvrir le site » : mentions légales et CGV sont obligatoires avant de vendre.</p>{% endif %}
+    <form method="post" action="/admin/site" data-confirm="Ouvrir le site au public maintenant ?">
+      {{ m.csrf_field() }}<input type="hidden" name="action" value="open">
+      <button class="btn btn-sm" type="submit">Ouvrir le site au public</button>
+    </form>
+  {% endif %}
+</div>
 <div class="stats">
   <div class="stat{% if spent_today / 1000000 > alert %} stat-alert{% endif %}"><span>Dépense IA aujourd'hui</span><strong>{{ micros(spent_today) }}</strong><small>alerte au-delà de {{ alert|int }} €</small></div>
   <div class="stat"><span>Dépense IA ce mois-ci</span><strong>{{ micros(spent_month) }}</strong></div>

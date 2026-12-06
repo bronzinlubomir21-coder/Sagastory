@@ -9,17 +9,40 @@ from urllib.parse import quote, urlparse
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import settings_store as cfg
 from .config import get_settings
-from .db import create_all
+from .db import create_all, new_session
 from .i18n import UI_LANGS, best_lang
 from .security import CSRF_COOKIE, LANG_COOKIE, new_token
-from .web import (ROOT, LoginRequired, TwoFactorRequired, cookie_secure, redirect, render)
+from .web import (ROOT, LoginRequired, TwoFactorRequired, _load, cookie_secure, redirect, render)
 
 log = logging.getLogger("saga")
+
+# Adresses qui restent ouvertes quand le site est fermé au public
+OPEN_PREFIXES = ("/static/", "/setup/", "/admin", "/reinitialiser/", "/langue/", "/stripe/")
+OPEN_PATHS = {"/sante", "/robots.txt", "/deconnexion", "/favicon.ico"}
+OPEN_LANG_PAGES = {"connexion", "mot-de-passe-oublie"}
+
+
+def always_open(path: str) -> bool:
+    if path in OPEN_PATHS or path.startswith(OPEN_PREFIXES):
+        return True
+    parts = path.strip("/").split("/")
+    return len(parts) == 2 and parts[0] in UI_LANGS and parts[1] in OPEN_LANG_PAGES
+
+
+def _viewer_is_admin(request: Request) -> bool:
+    db = new_session()
+    try:
+        user, sess = _load(request, db)
+        db.commit()
+        return bool(user is not None and user.is_admin and sess is not None and sess.twofa_ok)
+    finally:
+        db.close()
 
 ERRORS = {
     403: ("Accès refusé", "Cette page ne t'est pas accessible. Recharge la page puis réessaie."),
@@ -66,7 +89,11 @@ def create_app() -> FastAPI:
             csrf = fresh = new_token()
         request.state.csrf = csrf
 
-        response = await call_next(request)
+        if not always_open(path) and not cfg.get_bool("site_public") \
+                and not await run_in_threadpool(_viewer_is_admin, request):
+            response = render(request, "public/soon.html")
+        else:
+            response = await call_next(request)
 
         if fresh:
             response.set_cookie(CSRF_COOKIE, fresh, max_age=30 * 86400, httponly=True, samesite="lax",

@@ -71,7 +71,19 @@ def checklist(db: Session) -> list[tuple[str, bool, str]]:
          "Réglages ▸ Paiement"),
         ("Identité légale complète", legal_ok, "Réglages ▸ Mentions légales"),
         ("Référencement Google", cfg.get_bool("indexing_enabled", db), "désactivé tant que le site n'est pas ouvert"),
+        ("Site ouvert au public", cfg.get_bool("site_public", db), "bouton « Ouvrir le site au public » ci-dessus"),
     ]
+
+
+@router.post("/site")
+def site_access(request: Request, action: str = Form(""), db: Session = Depends(get_db),
+                admin: User = Depends(require_admin)):
+    """Ouvre ou ferme le site au public (fermé : page « Bientôt disponible »)."""
+    if action in ("open", "close"):
+        cfg.set_value(db, "site_public", "1" if action == "open" else "0")
+        audit.log(db, admin.email, "site_ouvert" if action == "open" else "site_ferme", "site")
+        db.commit()
+    return redirect("/admin", "saved")
 
 
 @router.get("")
@@ -100,6 +112,7 @@ def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Dep
                   ep_counts=ep_counts, in_progress=db.scalar(select(func.count(Episode.id)).where(
                       Episode.status.in_(("queued", "writing", "images", "voice", "rendering")))) or 0,
                   open_msgs=open_msgs, gdpr_due=gdpr_due, checks=checklist(db), prov=providers(db),
+                  site_public=cfg.get_bool("site_public", db),
                   refused_todo=db.scalar(select(func.count(ModerationEvent.id)).where(
                       ModerationEvent.reviewed.is_(False))) or 0, partners_active=partners.count_active(db))
 
