@@ -55,8 +55,14 @@ FLASH = {
     "twofa_on": "La double vérification est activée.",
     "test_mail": "E-mail de test envoyé (ou noté dans le journal si le SMTP n'est pas réglé).",
     "stripe_ready": "Stripe est prêt : forfaits, packs et webhook créés.",
+    "stripe_pk": "Ce n'est pas la bonne clé : celle qui commence par pk_ est la clé publique. "
+                 "Dans Stripe ▸ Développeurs ▸ Clés API, touche « Révéler la clé secrète » et colle "
+                 "celle qui commence par sk_test_ (en mode test) ou sk_live_ (en réel).",
+    "stripe_bad_key": "Clé Stripe refusée : la clé secrète commence par sk_test_ (mode test) ou sk_live_ (réel).",
+    "stripe_bad_whsec": "Le secret du webhook commence par whsec_. Le plus simple : laisse ce champ vide "
+                        "et clique sur « Initialiser Stripe », il se remplit tout seul.",
 }
-FLASH_ERRORS = {"link_invalid", "error", "too_many"}
+FLASH_ERRORS = {"link_invalid", "error", "too_many", "stripe_pk", "stripe_bad_key", "stripe_bad_whsec"}
 
 MONTHS = {
     "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",

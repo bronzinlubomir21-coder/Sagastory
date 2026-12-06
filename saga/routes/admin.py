@@ -457,12 +457,30 @@ def settings_page(request: Request, db: Session = Depends(get_db), admin: User =
                   webhook_url=get_settings().base_url.rstrip("/") + "/stripe/webhook")
 
 
+def key_problem(key: str, value: str) -> str | None:
+    """Repère les erreurs de collage les plus courantes (clé publique Stripe au lieu de la secrète...)."""
+    if not value:
+        return None
+    if key == "stripe_secret_key":
+        if value.startswith("pk_"):
+            return "stripe_pk"
+        if not value.startswith(("sk_test_", "sk_live_", "rk_test_", "rk_live_")):
+            return "stripe_bad_key"
+    if key == "stripe_webhook_secret" and not value.startswith("whsec_"):
+        return "stripe_bad_whsec"
+    return None
+
+
 @router.post("/reglages")
 async def settings_save(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     form = await request.form()
     group = form.get("group", "")
     changed = []
     if group == "cles":
+        problem = key_problem("stripe_secret_key", (form.get("stripe_secret_key") or "").strip()) \
+            or key_problem("stripe_webhook_secret", (form.get("stripe_webhook_secret") or "").strip())
+        if problem:
+            return redirect("/admin/reglages", problem)
         for key in SECRET_KEYS:
             value = (form.get(key) or "").strip()
             if form.get(f"clear_{key}"):

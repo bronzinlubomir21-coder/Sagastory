@@ -76,3 +76,13 @@ def test_webhook_signature_and_idempotency(client):
     cfg.set_value(s, "stripe_secret_key", "")
     cfg.set_value(s, "stripe_webhook_secret", "")
     s.close()
+
+
+def test_admin_key_check_catches_stripe_public_key():
+    from saga.routes.admin import key_problem
+    assert key_problem("stripe_secret_key", "pk_" + "test_abc") == "stripe_pk"
+    assert key_problem("stripe_secret_key", "nimportequoi") == "stripe_bad_key"
+    assert key_problem("stripe_secret_key", "sk_" + "test_abc") is None
+    assert key_problem("stripe_secret_key", "") is None
+    assert key_problem("stripe_webhook_secret", "pk_" + "test_abc") == "stripe_bad_whsec"
+    assert key_problem("stripe_webhook_secret", "whsec_" + "abc") is None
