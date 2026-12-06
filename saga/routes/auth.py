@@ -162,7 +162,16 @@ def resend_verification(request: Request, db: Session = Depends(get_db), user: U
 def login_form(request: Request, lang: str, next: str = "", user: User | None = Depends(optional_user)):
     check_lang(lang)
     if user:
-        return redirect(safe_next(next))
+        if user.is_admin:
+            if not request.state.session.twofa_ok:
+                return redirect("/admin/2fa")
+            return redirect(safe_next(next, "/admin"))
+        if cfg.get_bool("site_public"):
+            return redirect(safe_next(next))
+        # Site fermé : un compte client connecté n'a accès à rien. On affiche quand même le
+        # formulaire pour pouvoir se connecter avec un autre compte (l'administrateur).
+        return render(request, "auth/login.html", next=safe_next(next, ""), error=None, email="",
+                      signed_in_as=user.email)
     return render(request, "auth/login.html", next=safe_next(next, ""), error=None, email="")
 
 
@@ -190,7 +199,9 @@ def login(request: Request, lang: str, email: str = Form(""), password: str = Fo
 
 @router.post("/deconnexion")
 def logout(request: Request, db: Session = Depends(get_db)):
-    resp = redirect(f"/{request.state.lang}/", "logged_out")
+    # Site fermé : on revient sur la page de connexion (la page d'accueil n'affiche que « Bientôt »).
+    home = f"/{request.state.lang}/" if cfg.get_bool("site_public") else f"/{request.state.lang}/connexion"
+    resp = redirect(home, "logged_out")
     end_session(db, request, resp)
     return resp
 

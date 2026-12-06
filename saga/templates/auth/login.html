@@ -4,6 +4,12 @@
 {% block main %}
 <section class="wrap auth pad">
   <h1>{{ _("Connexion") }}</h1>
+  {% if signed_in_as %}
+  <div class="notice" role="status">
+    <p>{{ _("Ce téléphone est connecté avec le compte") }} <strong>{{ signed_in_as }}</strong>. {{ _("Pendant les travaux, seul le compte administrateur a accès au site.") }}</p>
+    <form method="post" action="/deconnexion">{{ m.csrf_field() }}<button class="btn btn-ghost btn-sm" type="submit">{{ _("Se déconnecter") }}</button></form>
+  </div>
+  {% endif %}
   {% if error %}<p class="notice notice-error" role="alert">{{ _(error) }}</p>{% endif %}
   <form method="post" class="form">
     {{ m.csrf_field() }}

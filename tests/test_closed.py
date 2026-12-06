@@ -74,6 +74,8 @@ def test_admin_can_log_in_while_site_is_closed(client):
                                                 "password": PASSWORD}, follow_redirects=False)
         assert r.headers["location"] == "/admin/2fa"
         assert "Bientôt disponible" in client.get("/fr/").text  # pas encore de code 2FA : toujours fermé
+        # « Connexion » renvoie vers le code, pas vers la page d'attente
+        assert client.get("/fr/connexion", follow_redirects=False).headers["location"] == "/admin/2fa"
         code = totp.at(time.time() + 30)  # code suivant (le précédent ne peut pas resservir)
         r = client.post("/admin/2fa", data={"csrf": csrf(client), "code": code}, follow_redirects=False)
         assert r.headers["location"] == "/admin"
@@ -100,3 +102,20 @@ def test_web_app_manifest_and_icons_even_when_closed(client):
         _set("1")
     page = client.get("/fr/").text  # site ouvert
     assert 'rel="manifest"' in page and 'black-translucent' in page
+
+
+def test_client_signed_in_can_still_reach_login_while_closed(client):
+    """Un téléphone resté connecté à un compte client doit pouvoir se connecter en admin."""
+    from saga import ratelimit
+    from tests.conftest import csrf, signup
+    ratelimit.clear_all()  # les autres tests ont déjà fait beaucoup d'inscriptions
+    email = signup(client, "ferme-connecte@example.com")
+    _set("0")
+    try:
+        r = client.get("/fr/connexion", follow_redirects=False)
+        assert r.status_code == 200 and "Bientôt" not in r.text
+        assert email in r.text and 'action="/deconnexion"' in r.text
+        r = client.post("/deconnexion", data={"csrf": csrf(client)}, follow_redirects=False)
+        assert r.headers["location"] == "/fr/connexion"
+    finally:
+        _set("1")

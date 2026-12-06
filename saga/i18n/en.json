@@ -444,5 +444,7 @@
  "Indique ton nom et ton prénom (lettres, espaces, tirets ou apostrophes).": "Enter your first and last name (letters, spaces, hyphens or apostrophes).",
  "Numéro de téléphone invalide (par exemple 06 12 34 56 78 ou +33 6 12 34 56 78).": "Invalid phone number (for example +44 7700 900123).",
  "Indique ta date de naissance.": "Enter your date of birth.",
- "Vérifie ta date de naissance.": "Check your date of birth."
+ "Vérifie ta date de naissance.": "Check your date of birth.",
+ "Ce téléphone est connecté avec le compte": "This device is signed in with the account",
+ "Pendant les travaux, seul le compte administrateur a accès au site.": "While the site is under construction, only the administrator account can use it."
 }
