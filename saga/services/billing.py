@@ -177,6 +177,12 @@ def _urls() -> tuple[str, str]:
     return (f"{base}/app/abonnement/merci?session_id={{CHECKOUT_SESSION_ID}}", f"{base}/app/abonnement")
 
 
+# SagaStory vend en son nom (voir les CGV) : on n'utilise pas « Managed Payments », où Stripe
+# devient le vendeur. Cette option, active par défaut sur les nouveaux comptes, exige un code
+# fiscal par produit et bloquait la page de paiement.
+NO_MANAGED_PAYMENTS = {"enabled": False}
+
+
 def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -> str:
     """Crée la page de paiement Stripe d'un nouvel abonnement et renvoie son adresse."""
     if plan not in PAID_PLANS:
@@ -187,7 +193,7 @@ def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -
         "mode": "subscription", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
         "line_items": [{"price": price_id(plan, db), "quantity": 1}], "success_url": success,
         "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
-        "metadata": meta,
+        "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
         "subscription_data": {"metadata": meta},
     }
     discounts = []
@@ -224,7 +230,7 @@ def checkout_pack(db: Session, user: User, pack: str) -> str:
         "mode": "payment", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
         "line_items": [{"price": price_id(pack, db), "quantity": 1}], "success_url": success,
         "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
-        "invoice_creation": {"enabled": True}, "metadata": meta,
+        "invoice_creation": {"enabled": True}, "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
     })
     audit.log(db, user.customer_no, "consentement_paiement", pack,
               cgv="acceptées", retractation="renonciation pour la vidéo fabriquée immédiatement")

@@ -119,3 +119,4 @@ def test_checkout_sends_only_parameters_stripe_accepts(client, monkeypatch):
     assert len(sent) == 2
     for params in sent:
         assert "payment_method_types" not in params
+        assert params["managed_payments"] == {"enabled": False}
