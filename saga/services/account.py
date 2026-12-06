@@ -64,11 +64,19 @@ def in_free_trial(user: User, now: datetime | None = None) -> bool:
     return not (user.comp_plan and (user.comp_until is None or user.comp_until > now))
 
 
+UNLIMITED_PLAN = "pro"
+
+
+def is_unlimited(user: User, now: datetime | None = None) -> bool:
+    """Limites levées par l'admin : seulement tant que le client a le forfait Pro."""
+    return bool(user.unlimited) and effective_plan_key(user, now) == UNLIMITED_PLAN
+
+
 def plan_allowance(user: User, now: datetime | None = None) -> int | None:
-    """Vidéos de la période : le quota du mois, ou la part de l'essai gratuit."""
+    """Vidéos de la période : le quota du mois, ou la part de l'essai gratuit (None = sans limite)."""
     key = effective_plan_key(user, now)
     plan = PLANS[key]
-    if plan.monthly_videos is None:
+    if plan.monthly_videos is None or is_unlimited(user, now):
         return None
     if key == user.sub_plan and in_free_trial(user, now):
         return trial_videos(key)
@@ -103,6 +111,8 @@ def stored_episodes(db: Session, user: User) -> list[Episode]:
 
 
 def storage_limit(user: User, now: datetime | None = None) -> int | None:
+    if is_unlimited(user, now):
+        return None
     return effective_plan(user, now).stored_videos
 
 
@@ -126,7 +136,7 @@ def reserve(db: Session, user: User, admin_tier: str | None = None,
     if plan.key == "admin":
         return Reservation("admin", admin_tier or "premium", False)
     remaining = remaining_plan_videos(db, user, now)
-    if remaining and remaining > 0:
+    if remaining is None or remaining > 0:
         return Reservation("plan", plan.tier, plan.watermark)
     packs = usable_packs(db, user, now)
     if packs:

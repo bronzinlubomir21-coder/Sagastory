@@ -30,6 +30,7 @@
     {% elif user.comp_plan %}
       <p class="muted">{{ _("Forfait offert") }}{% if user.comp_until %} {{ _("jusqu'au {date}", date=date(user.comp_until)) }}{% endif %}.</p>
     {% endif %}
+    {% if unlimited %}<p class="notice">{{ _("Ton forfait Pro est sans limite : vidéos et stockage illimités.") }}</p>{% endif %}
     {% if pack_credits %}<p class="muted">{{ _("Packs : {n} vidéo(s) restante(s).", n=pack_credits) }}{% for p in packs_owned %} <span class="small">({{ _("valable jusqu'au {date}", date=date(p.expires_at)) }})</span>{% endfor %}</p>{% endif %}
   </div>
 

@@ -49,7 +49,7 @@ def subscription_page(request: Request, db: Session = Depends(get_db), user: Use
                   invoices=billing.invoices(db, user), ready=billing.configured(db),
                   partner=billing.active_partner(db, user), pack_credits=account.pack_credits(db, user),
                   packs_owned=account.usable_packs(db, user), payments_on=payments_open(),
-                  in_trial=account.in_free_trial(user),
+                  in_trial=account.in_free_trial(user), unlimited=account.is_unlimited(user),
                   trials={k: registry.trial_days(db, user, k) for k in PAID_PLANS})
 
 

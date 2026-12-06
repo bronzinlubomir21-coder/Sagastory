@@ -58,7 +58,7 @@ def quota_view(db: Session, user: User) -> dict:
         "remaining": account.remaining_plan_videos(db, user),
         "packs": account.pack_credits(db, user),
         "stored": len(stored),
-        "limit": plan.stored_videos,
+        "limit": account.storage_limit(user),
         "full": account.storage_full(db, user),
         "period_end": user.sub_period_end if user.sub_plan else None,
         "trial_until": user.sub_period_end if account.in_free_trial(user) else None,

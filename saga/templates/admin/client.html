@@ -37,7 +37,22 @@
       <dt>Baisse prévue</dt><dd>{{ plan_name(c.pending_plan) if c.pending_plan else '—' }}</dd>
       <dt>Forfait offert</dt><dd>{% if c.comp_plan %}{{ plan_name(c.comp_plan) }} ({{ c.comp_reason }}){% if c.comp_until %} jusqu'au {{ date(c.comp_until) }}{% endif %}{% else %}—{% endif %}</dd>
       <dt>Vidéos ce mois-ci</dt><dd>{{ used }} utilisée(s), {{ remaining if remaining is not none else '∞' }} restante(s)</dd>
+      <dt>Vidéos gardées</dt><dd>{{ stored }} / {{ storage_limit if storage_limit is not none else '∞' }}</dd>
+      <dt>Sans limite</dt><dd>{% if unlimited_now %}<strong>oui</strong> (vidéos et stockage illimités){% elif c.unlimited %}accordé, mais inactif : le client n'a plus le forfait Pro{% else %}non{% endif %}</dd>
     </dl>
+    {% if not c.is_admin %}
+    <form method="post" action="/admin/clients/{{ c.id }}/illimite" class="form inline">
+      {{ m.csrf_field() }}
+      {% if c.unlimited %}
+        <button class="btn btn-sm btn-ghost" name="action" value="off">Remettre les limites normales</button>
+      {% elif plan_key == unlimited_plan %}
+        <button class="btn btn-sm" name="action" value="on">Enlever les limites de vidéos et de stockage</button>
+      {% else %}
+        <p class="muted small">Les limites ne peuvent être levées que pour un client au forfait Pro.</p>
+      {% endif %}
+    </form>
+    {% if c.unlimited %}<p class="muted small">Chaque vidéo coûte de l'IA : surveille la « Dépense IA » de ce client.</p>{% endif %}
+    {% endif %}
     {% if not c.is_admin %}
     <form method="post" action="/admin/clients/{{ c.id }}/forfait" class="form">
       {{ m.csrf_field() }}

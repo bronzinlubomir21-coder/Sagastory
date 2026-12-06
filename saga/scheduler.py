@@ -64,7 +64,7 @@ def enforce_storage(db: Session) -> int:
         for ep in done:  # forfait payant : les vidéos restent tant qu'il dure
             if ep.expires_at is not None:
                 ep.expires_at = None
-        limit = plan.stored_videos
+        limit = account.storage_limit(user, now)
         if limit is None or len(done) <= limit:
             user.paid_ended_at = None
             continue

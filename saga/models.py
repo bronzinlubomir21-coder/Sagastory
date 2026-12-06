@@ -51,6 +51,8 @@ class User(Base):
     comp_plan: Mapped[str | None] = mapped_column(String(16))
     comp_until: Mapped[datetime | None] = mapped_column(DateTime)
     comp_reason: Mapped[str | None] = mapped_column(String(16))  # partner | admin
+    # Pro sans limite de vidéos ni de stockage, accordé par l'admin (actif seulement en Pro)
+    unlimited: Mapped[bool | None] = mapped_column(Boolean, default=False)
     # Fin d'un accès payant ou offert : les vidéos en trop restent 30 jours
     paid_ended_at: Mapped[datetime | None] = mapped_column(DateTime)
 

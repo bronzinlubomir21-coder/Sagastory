@@ -170,7 +170,9 @@ def client_detail(request: Request, user_id: int, db: Session = Depends(get_db),
     return render(request, "admin/client.html", c=user, episodes=eps, packs=packs, redemptions=redemptions,
                   partner=partner, plan_key=account.effective_plan_key(user),
                   used=account.used_plan_videos(db, user), remaining=account.remaining_plan_videos(db, user),
-                  spent=spent, paid_plans=PAID_PLANS, end_choices=partners.END_CHOICES)
+                  spent=spent, paid_plans=PAID_PLANS, end_choices=partners.END_CHOICES,
+                  unlimited_now=account.is_unlimited(user), storage_limit=account.storage_limit(user),
+                  stored=len(account.stored_episodes(db, user)), unlimited_plan=account.UNLIMITED_PLAN)
 
 
 @router.post("/clients/{user_id}/forfait")
@@ -186,6 +188,25 @@ def set_comp_plan(request: Request, user_id: int, plan: str = Form(""), until: s
             user.paid_ended_at = utcnow()
         user.comp_plan = user.comp_until = user.comp_reason = None
     audit.log(db, admin.email, "forfait_modifie", user.customer_no, forfait=plan or "aucun", jusqu_au=until or "")
+    db.commit()
+    return redirect(f"/admin/clients/{user_id}", "admin_ok")
+
+
+@router.post("/clients/{user_id}/illimite")
+def set_unlimited(request: Request, user_id: int, action: str = Form(""), db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    """Lève (ou remet) les limites de vidéos et de stockage d'un client Pro."""
+    user = _client(db, user_id)
+    if user.is_admin:
+        return redirect(f"/admin/clients/{user_id}")
+    if action == "on" and account.effective_plan_key(user) == account.UNLIMITED_PLAN:
+        user.unlimited = True
+        audit.log(db, admin.email, "limites_levees", user.customer_no)
+    elif action == "off":
+        user.unlimited = False
+        audit.log(db, admin.email, "limites_remises", user.customer_no)
+    else:
+        return redirect(f"/admin/clients/{user_id}", "error")
     db.commit()
     return redirect(f"/admin/clients/{user_id}", "admin_ok")
 
