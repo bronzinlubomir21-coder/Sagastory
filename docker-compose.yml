@@ -27,12 +27,10 @@ x-app: &app
       condition: service_started
 
 services:
-  web:
+  # Nom unique : sur le réseau partagé « edge », « web » désigne déjà le site GangScan.
+  sagastory-web:
     <<: *app
-    networks:
-      default:
-      edge:
-        aliases: [sagastory-web]
+    networks: [default, edge]
 
   worker:
     <<: *app

@@ -19,7 +19,7 @@ dans Git : `SECRET_KEY`, `POSTGRES_PASSWORD`, `SETUP_TOKEN` (valeurs au hasard).
 
 Le serveur a déjà un Caddy (projet `gangscan`, dépôt Vulnerabilite) qui tient les ports
 80 et 443. Il a un bloc à part pour sagastory.fr et rejoint le réseau Docker `edge`,
-où le site SagaStory s'appelle `sagastory-web`. Installer `gangscan` d'abord (il crée
+où le site SagaStory s'appelle `sagastory-web` (jamais `web`, déjà pris par GangScan). Installer `gangscan` d'abord (il crée
 le réseau `edge`), puis `sagastory`. Caddy obtient tout seul le certificat HTTPS.
 
 ## 4. Site fermé au départ
