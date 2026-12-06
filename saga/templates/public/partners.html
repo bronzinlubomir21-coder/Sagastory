@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Partenaires") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <p class="eyebrow">{{ _("Programme partenaires") }}</p>
+  <h1>{{ _("Tu crées du contenu ? Raconte tes séries avec SagaStory.") }}</h1>
+  <p class="lead">{{ _("Nous offrons quelques mois de forfait aux créateurs qui veulent faire découvrir SagaStory à leur communauté.") }}</p>
+  <div class="features">
+    <div><h3>{{ _("Des mois offerts") }}</h3><p>{{ _("Un forfait gratuit pendant quelques mois, fixé avec toi. À la fin, tu choisis de continuer ou non : rien n'est prélevé sans ta carte.") }}</p></div>
+    <div><h3>{{ _("Ton code personnel") }}</h3><p>{{ _("Un code promo à ton nom pour ta communauté. Il nous permet de compter les abonnés que tu nous amènes.") }}</p></div>
+  </div>
+  <h2>{{ _("Les règles de publication") }}</h2>
+  <ul class="ticks">
+    <li>{{ _("Indique clairement le partenariat : mention « Publicité » ou « Collaboration commerciale » sur chaque publication.") }}</li>
+    <li>{{ _("Les images générées par IA doivent porter la mention « Image virtuelle » (loi française du 9 juin 2023 sur l'influence commerciale).") }}</li>
+    <li>{{ _("Active l'étiquette « Contenu généré par IA » de TikTok sur tes vidéos SagaStory.") }}</li>
+  </ul>
+  <h2>{{ _("Comment devenir partenaire") }}</h2>
+  <ol class="numbered">
+    <li>{{ _("Crée un compte gratuit.") }}</li>
+    <li>{{ _("Note ton numéro client (SG-…), dans « Compte ».") }}</li>
+    <li>{{ _("Écris-nous avec ce numéro et le lien de ton compte TikTok.") }}</li>
+  </ol>
+  <p class="actions"><a class="btn" href="/{{ lang }}/contact">{{ _("Nous écrire") }}</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Supprimer un compte") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <h1>{{ _("Supprimer un compte sans y avoir accès") }}</h1>
+  <p class="lead">{{ _("Tu peux te connecter ? Le plus simple est d'aller dans Compte ▸ Supprimer mon compte.") }}</p>
+  <div class="card">
+    <h2>{{ _("Tu as encore accès à ton adresse e-mail") }}</h2>
+    <p>{{ _("Indique l'adresse de ton compte : nous t'envoyons un lien pour confirmer la suppression. C'est la preuve que le compte est bien le tien.") }}</p>
+    <form method="post" class="form">
+      {{ m.csrf_field() }}
+      <label>{{ _("Adresse e-mail du compte") }}<input type="email" name="email" required autocomplete="email"></label>
+      <button class="btn" type="submit">{{ _("Recevoir le lien de suppression") }}</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>{{ _("Tu n'as plus accès à ton adresse e-mail") }}</h2>
+    <p>{{ _("Écris-nous en choisissant « Mes données personnelles (RGPD) ». Donne ton numéro client (SG-…) si tu l'as, et des éléments que toi seul connais : date d'inscription, titres de tes histoires, date et montant d'un paiement.") }}</p>
+    <p>{{ _("Si un doute raisonnable subsiste sur ton identité, nous pourrons te demander une pièce d'identité en cours de validité. Elle sert uniquement à cette vérification et est effacée dès ta demande traitée.") }}</p>
+    <p>{{ _("Nous répondons dans un délai d'un mois.") }}</p>
+    <p><a class="btn btn-ghost" href="/{{ lang }}/contact?kind=gdpr">{{ _("Faire une demande RGPD") }}</a></p>
+  </div>
+  <p class="muted small">{{ _("La suppression efface tout de suite tes histoires, tes vidéos et ton compte, et arrête ton abonnement sans remboursement du mois en cours. Les factures restent conservées 10 ans, comme la loi l'impose.") }}</p>
+</section>
+{% endblock %}

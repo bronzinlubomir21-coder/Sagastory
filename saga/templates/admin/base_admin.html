@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block body_class %}admin{% endblock %}
+{% block nav %}
+  {% set items = [('/admin', 'Tableau de bord'), ('/admin/clients', 'Clients'), ('/admin/partenaires', 'Partenaires'), ('/admin/codes', 'Codes promo'), ('/admin/videos', 'Vidéos sans limite'), ('/admin/moderation', 'Modération'), ('/admin/journal', 'Journal'), ('/admin/reglages', 'Réglages')] %}
+  {% for href, label in items %}<a href="{{ href }}"{% if path == href or (href != '/admin' and path.startswith(href)) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  <a href="/app">Espace client</a>
+{% endblock %}
+{% block main %}<section class="wrap pad">{% block admin %}{% endblock %}</section>{% endblock %}

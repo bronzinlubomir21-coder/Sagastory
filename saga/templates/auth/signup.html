@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Créer un compte") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap auth pad">
+  <h1>{{ _("Créer un compte") }}</h1>
+  <p class="muted">{{ _("Gratuit, sans carte bancaire : 1 vidéo par mois.") }}</p>
+  <form method="post" class="form" novalidate>
+    {{ m.csrf_field() }}
+    <label>{{ _("Adresse e-mail") }}
+      <input type="email" name="email" value="{{ email }}" required autocomplete="email" maxlength="255"></label>
+    {{ m.err(errors, 'email') }}
+    <label>{{ _("Mot de passe (10 caractères minimum)") }}
+      <input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+    {{ m.err(errors, 'password') }}
+    <label class="check"><input type="checkbox" name="age_ok" value="1"> {{ _("J'ai au moins {age} ans.", age=min_age) }}</label>
+    {% if errors.get('age') %}<p class="field-error">{{ _(errors['age'], age=min_age) }}</p>{% endif %}
+    <label class="check"><input type="checkbox" name="terms_ok" value="1">
+      <span>{{ _("J'accepte les <a href=\"{cgu}\">conditions d'utilisation</a> et j'ai lu la <a href=\"{privacy}\">politique de confidentialité</a>.", cgu='/' ~ lang ~ '/cgu', privacy='/' ~ lang ~ '/confidentialite')|safe }}</span></label>
+    {{ m.err(errors, 'terms') }}
+    <button class="btn btn-block" type="submit">{{ _("Créer mon compte") }}</button>
+  </form>
+  <p class="center">{{ _("Déjà un compte ?") }} <a href="/{{ lang }}/connexion">{{ _("Se connecter") }}</a></p>
+</section>
+{% endblock %}

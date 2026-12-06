@@ -1,0 +1,63 @@
+"""Suppression d'un compte (RGPD) : tout est effacé tout de suite.
+
+Seules restent les factures chez Stripe, que la loi impose de garder 10 ans,
+et une ligne de journal avec le numéro client (sans l'adresse e-mail).
+"""
+from __future__ import annotations
+
+import json
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..emails import send_email
+from ..i18n import translate
+from ..models import Episode, User
+from . import billing, stories
+
+
+def export_data(db: Session, user: User) -> str:
+    """Toutes les données du compte, au format JSON (droit d'accès et de portabilité)."""
+    episodes = db.scalars(select(Episode).where(Episode.user_id == user.id).order_by(Episode.created_at)).all()
+    data = {
+        "compte": {
+            "numero_client": user.customer_no, "email": user.email, "langue": user.lang,
+            "cree_le": user.created_at.isoformat() if user.created_at else None,
+            "email_confirme_le": user.email_verified_at.isoformat() if user.email_verified_at else None,
+            "derniere_connexion": user.last_login_at.isoformat() if user.last_login_at else None,
+            "forfait_abonnement": user.sub_plan, "statut_abonnement": user.sub_status,
+            "fin_de_periode": user.sub_period_end.isoformat() if user.sub_period_end else None,
+            "forfait_offert": user.comp_plan,
+            "forfait_offert_jusqu_au": user.comp_until.isoformat() if user.comp_until else None,
+        },
+        "histoires": [
+            {"titre": s.title, "genre": s.genre, "langue": s.language, "voix": s.voice,
+             "mini_resume": s.summary, "creee_le": s.created_at.isoformat() if s.created_at else None}
+            for s in user.stories
+        ],
+        "videos": [
+            {"histoire": e.story.title if e.story else "", "episode": e.number, "idee_ou_suite": e.prompt,
+             "statut": e.status, "titre": e.title, "qualite": e.tier, "duree_s": e.duration_s,
+             "creee_le": e.created_at.isoformat() if e.created_at else None,
+             "effacee_le": e.expires_at.isoformat() if e.expires_at else None}
+            for e in episodes
+        ],
+        "note": "Les vidéos se téléchargent depuis « Mes histoires ». Les factures sont disponibles dans « Abonnement ».",
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+def delete_account(db: Session, user: User, actor: str) -> None:
+    """Arrête l'abonnement, efface les fichiers puis le compte. Irréversible."""
+    lang, email, number = user.lang, user.email, user.customer_no
+    billing.cancel_now(db, user)
+    stories.delete_user_files(user.id)
+    db.delete(user)
+    audit.log(db, actor, "compte_supprime", number)
+    db.commit()
+    send_email(db, email, translate(lang, "Ton compte SagaStory est supprimé"),
+               translate(lang, "Bonjour,\n\nTon compte SagaStory et toutes ses données (histoires, vidéos, "
+                               "résumés) sont supprimés. Ton abonnement est arrêté.\n\nLes factures restent "
+                               "conservées 10 ans, comme la loi l'impose.\n\nÀ bientôt peut-être !")
+               + "\n\n— " + translate(lang, "L'équipe SagaStory"))

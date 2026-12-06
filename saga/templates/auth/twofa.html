@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}Double vérification · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap auth pad">
+  <h1>Double vérification</h1>
+  {% if enrolling %}
+    <ol class="numbered">
+      <li>Sur ton iPhone, ouvre <strong>Réglages ▸ Mots de passe</strong> (ou l'app Google Authenticator).</li>
+      <li>Ajoute un code de validation : scanne ce QR code, ou saisis la clé à la main.</li>
+      <li>Tape ci-dessous le code à 6 chiffres affiché.</li>
+    </ol>
+    {% if qr %}<p class="center"><img class="qr" src="{{ qr }}" alt="QR code de la double vérification" width="200" height="200"></p>{% endif %}
+    <p class="center"><code class="secret">{{ secret }}</code></p>
+  {% else %}
+    <p class="muted">Tape le code à 6 chiffres de ton application de validation.</p>
+  {% endif %}
+  {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="form">
+    {{ m.csrf_field() }}
+    <label>Code à 6 chiffres<input type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" required maxlength="7"></label>
+    <button class="btn btn-block" type="submit">Valider</button>
+  </form>
+  <form method="post" action="/deconnexion" class="center">{{ m.csrf_field() }}<button class="link" type="submit">Se déconnecter</button></form>
+</section>
+{% endblock %}

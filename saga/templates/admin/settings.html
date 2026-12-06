@@ -1,0 +1,105 @@
+{% extends "admin/base_admin.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}Réglages · Admin{% endblock %}
+{% macro text(key, label, hint='') -%}
+  <label>{{ label }}<input type="text" name="{{ key }}" value="{{ values[key] }}">{% if hint %}<small class="muted">{{ hint }}</small>{% endif %}</label>
+{%- endmacro %}
+{% macro select(key, label) -%}
+  <label>{{ label }}<select name="{{ key }}">{% for c in choices[key] %}<option value="{{ c }}"{% if values[key] == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+{% block admin %}
+<h1>Réglages</h1>
+<p class="muted small">Les clés restent sur le serveur, chiffrées : elles ne s'affichent plus jamais en entier. Laisse un champ de clé vide pour la garder telle quelle. Chaque changement est noté dans le journal.</p>
+
+<details class="card" open>
+  <summary>Clés des fournisseurs</summary>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="cles">
+    {% for key, label in [('anthropic_api_key', 'Clé Anthropic (écriture des histoires, modération)'), ('openai_api_key', 'Clé OpenAI (images et voix)'), ('fal_api_key', 'Clé fal.ai (images, facultatif)'), ('stripe_secret_key', 'Clé secrète Stripe (sk_live_… ou sk_test_…)'), ('stripe_webhook_secret', 'Secret du webhook Stripe (rempli tout seul par « Initialiser Stripe »)'), ('smtp_password', 'Mot de passe de la boîte contact@ (envoi des e-mails)')] %}
+      <label>{{ label }} {% if secrets[key] %}<small class="muted">actuelle : {{ secrets[key] }}</small>{% else %}<small class="todo">non renseignée</small>{% endif %}
+        <input type="password" name="{{ key }}" autocomplete="off" spellcheck="false"></label>
+      {% if secrets[key] %}<label class="check small"><input type="checkbox" name="clear_{{ key }}" value="1"> effacer cette clé</label>{% endif %}
+    {% endfor %}
+    <button class="btn btn-sm" type="submit">Enregistrer les clés</button>
+  </form>
+</details>
+
+<details class="card">
+  <summary>Intelligence artificielle</summary>
+  <p class="small muted">Fournisseurs actuels : texte {{ prov.text }}, images {{ prov.image }}, voix {{ prov.voice }}.</p>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="ia">
+    <div class="row">{{ text('text_model', 'Modèle de texte') }}{{ select('text_effort', 'Effort de réflexion') }}</div>
+    <div class="row">{{ select('image_provider', 'Images') }}{{ select('voice_provider', 'Voix') }}</div>
+    <div class="row">{{ text('image_model_standard', 'Modèle image (720p et 1080p)') }}{{ text('image_quality_standard', 'Qualité image (low, medium, high)') }}</div>
+    <div class="row">{{ text('image_model_premium', 'Modèle image premium') }}{{ text('image_quality_premium', 'Qualité image premium') }}</div>
+    <div class="row">{{ text('fal_model_standard', 'Modèle fal.ai') }}{{ text('fal_model_premium', 'Modèle fal.ai premium') }}</div>
+    <div class="row">{{ text('voice_model_standard', 'Modèle de voix') }}{{ text('voice_model_premium', 'Modèle de voix premium') }}</div>
+    <button class="btn btn-sm" type="submit">Enregistrer</button>
+  </form>
+</details>
+
+<details class="card">
+  <summary>Coûts et alerte de dépense</summary>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="prix">
+    <div class="row">{{ text('spend_alert_eur', 'Alerte e-mail au-delà de (€ par jour)') }}{{ text('usd_to_eur', 'Taux dollar → euro') }}</div>
+    <div class="row">{{ text('price_text_in_per_mtok', 'Texte : $ par million de jetons lus') }}{{ text('price_text_out_per_mtok', 'Texte : $ par million de jetons écrits') }}</div>
+    <div class="row">{{ text('price_image_standard', 'Image : $ pièce') }}{{ text('price_image_premium', 'Image premium : $ pièce') }}{{ text('price_voice_per_1k_chars', 'Voix : $ pour 1 000 caractères') }}</div>
+    <p class="hint">Ces prix servent à estimer la dépense affichée sur le tableau de bord. Mets-les à jour si les fournisseurs changent leurs tarifs.</p>
+    <button class="btn btn-sm" type="submit">Enregistrer</button>
+  </form>
+</details>
+
+<details class="card">
+  <summary>Site</summary>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="site">
+    <fieldset class="choices"><legend>Genres proposés aux clients</legend>
+      {% for g in genres %}<label><input type="checkbox" name="genre_{{ g }}" value="1"{% if g in enabled %} checked{% endif %}> {{ genre_name(g) }}</label>{% endfor %}
+    </fieldset>
+    <div class="row">{{ text('min_age', 'Âge minimum') }}{{ text('max_signups_per_ip', 'Comptes max par connexion (30 jours)') }}</div>
+    <label class="check"><input type="checkbox" name="indexing_enabled" value="1"{% if values['indexing_enabled'] == '1' %} checked{% endif %}> Autoriser Google à référencer le site (à cocher à l'ouverture)</label>
+    <button class="btn btn-sm" type="submit">Enregistrer</button>
+  </form>
+</details>
+
+<details class="card">
+  <summary>Paiement (Stripe)</summary>
+  <ol class="numbered small">
+    <li>Enregistre la clé secrète Stripe dans « Clés des fournisseurs ».</li>
+    <li>Clique sur « Initialiser Stripe » : les forfaits, les packs, le webhook et le portail client sont créés.</li>
+  </ol>
+  <p class="small">Adresse du webhook : <code>{{ webhook_url }}</code></p>
+  <ul class="plain small">{% for key, pid in stripe_prices.items() %}<li>{{ key }} : {{ pid or '—' }}</li>{% endfor %}</ul>
+  <form method="post" action="/admin/reglages/stripe">{{ m.csrf_field() }}<button class="btn btn-sm" type="submit">Initialiser Stripe</button></form>
+</details>
+
+<details class="card">
+  <summary>E-mail</summary>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="mail">
+    <div class="row">{{ text('smtp_host', 'Serveur SMTP') }}{{ text('smtp_port', 'Port') }}</div>
+    <div class="row">{{ text('smtp_user', 'Identifiant') }}{{ text('mail_from', 'Expéditeur') }}</div>
+    {{ text('contact_email', 'Adresse qui reçoit les messages et les alertes') }}
+    <button class="btn btn-sm" type="submit">Enregistrer</button>
+  </form>
+  <form method="post" action="/admin/reglages/test-email">{{ m.csrf_field() }}<button class="btn btn-sm btn-ghost" type="submit">Envoyer un e-mail de test</button></form>
+</details>
+
+<details class="card">
+  <summary>Mentions légales</summary>
+  <p class="small muted">Ces informations apparaissent dans les pages légales. Tant qu'un champ est vide, il s'affiche entre crochets.</p>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="legal">
+    {{ text('legal_editor', 'Éditeur (nom et prénom, ou nom de la société et forme juridique)') }}
+    {{ text('legal_address', 'Adresse') }}
+    <div class="row">{{ text('legal_registration', 'SIRET ou RCS') }}{{ text('legal_vat', 'TVA intracommunautaire (ou « TVA non applicable, art. 293 B du CGI »)') }}</div>
+    <div class="row">{{ text('legal_phone', 'Téléphone') }}{{ text('legal_director', 'Directeur de la publication') }}</div>
+    {{ text('legal_host', 'Hébergeur') }}
+    <div class="row">{{ text('legal_mediator_name', 'Médiateur de la consommation') }}{{ text('legal_mediator_url', 'Site du médiateur') }}</div>
+    <div class="row">{{ text('legal_ai_providers', 'Fournisseurs d\'IA') }}{{ text('legal_email_provider', 'Fournisseur e-mail') }}</div>
+    <button class="btn btn-sm" type="submit">Enregistrer</button>
+  </form>
+</details>
+{% endblock %}

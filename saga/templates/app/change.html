@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Changer de forfait") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <p class="eyebrow"><a href="/app/abonnement">{{ _("Abonnement") }}</a></p>
+  <h1>{{ _("Passer à {plan}", plan=plan_name(plan.key)) }}</h1>
+  <div class="card">
+    {{ m.plan_features(plan, tier) }}
+    <p><span class="price">{{ eur(plan.price_cents) }}</span><span class="per">{{ _("/mois") }}</span></p>
+    {% if direction == 'up' %}
+      <p>{{ _("Le changement est immédiat. Tu paies aujourd'hui la différence pour les jours qui restent dans ton mois, puis {price} par mois.", price=eur(plan.price_cents)) }}</p>
+    {% elif direction == 'down' %}
+      <p>{{ _("Le changement se fera le {date}, au début de ton prochain mois. D'ici là, tu gardes ton forfait {plan}.", date=date(user.sub_period_end), plan=plan_name(current.key)) }}</p>
+      {% if plan.stored_videos < current.stored_videos %}<p class="notice notice-warn">{{ _("Ce forfait garde {n} vidéo(s) : les vidéos en trop resteront 30 jours après le changement. Télécharge-les.", n=plan.stored_videos) }}</p>{% endif %}
+    {% else %}
+      <p>{{ _("Tu gardes ton forfait actuel : le changement prévu est annulé.") }}</p>
+    {% endif %}
+  </div>
+  <form method="post" action="/app/abonnement/changer" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="plan" value="{{ plan.key }}">
+    <button class="btn btn-lg btn-block" type="submit">{{ _("Confirmer") }}</button>
+  </form>
+  <p class="center"><a href="/app/abonnement">{{ _("Annuler") }}</a></p>
+</section>
+{% endblock %}

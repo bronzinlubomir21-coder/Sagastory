@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Tarifs") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap pad">
+  <h1 class="center">{{ _("Tarifs") }}</h1>
+  <p class="lead center">{{ _("Plus le forfait est grand, plus tu gardes de vidéos et plus la qualité est belle.") }}</p>
+  <div class="plans">
+    {% for key in ['free'] + paid_plans|list %}{% set plan = plans[key] %}
+      <article class="plan{% if key == 'pro' %} plan-reco{% endif %}">
+        {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
+        <h2>{{ plan_name(key) }}</h2>
+        <p>{{ m.plan_price(plan) }}</p>
+        {{ m.plan_features(plan, tiers[plan.tier]) }}
+        <a class="btn{% if key != 'pro' %} btn-ghost{% endif %}" href="{{ ('/app/abonnement' if key != 'free' else '/app/nouvelle') if user else '/' ~ lang ~ '/inscription' }}">
+          {{ _("Commencer gratuitement") if key == 'free' else _("Choisir {plan}", plan=plan_name(key)) }}</a>
+      </article>
+    {% endfor %}
+  </div>
+
+  <h2 class="center pad-top">{{ _("Packs de vidéos") }}</h2>
+  <p class="center muted">{{ _("En plus de ton forfait, valables 12 mois.") }}</p>
+  <div class="packs">
+    {% for key, pack in packs.items() %}
+      <article class="card">
+        <h3>{{ _("5 vidéos en 1080p") if pack.tier == 'hd' else _("5 vidéos premium") }}</h3>
+        <p><span class="price">{{ eur(pack.price_cents) }}</span></p>
+        <p class="muted small">{{ _("Sans filigrane, jusqu'à {s} secondes.", s=tiers[pack.tier].max_seconds) }}</p>
+      </article>
+    {% endfor %}
+  </div>
+
+  <div class="card notes">
+    <ul>
+      <li>{{ _("Une suite compte pour 1 vidéo.") }}</li>
+      <li>{{ _("Une fabrication qui échoue ou une idée refusée ne compte pas.") }}</li>
+      <li>{{ _("Sans engagement : tu résilies en 3 clics depuis ton espace.") }}</li>
+      <li>{{ _("Prix TTC, payés par carte avec Stripe. Rien n'est illimité.") }}</li>
+    </ul>
+  </div>
+</section>
+{% endblock %}

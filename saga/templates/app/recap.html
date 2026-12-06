@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Récapitulatif") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <p class="eyebrow"><a href="/app/abonnement">{{ _("Abonnement") }}</a></p>
+  <h1>{{ _("Récapitulatif") }}</h1>
+  <div class="card">
+    {% if kind == 'pack' %}
+      <h2>{{ _("5 vidéos en 1080p") if pack.tier == 'hd' else _("5 vidéos premium") }}</h2>
+      <p><span class="price">{{ eur(pack.price_cents) }}</span> <span class="muted">{{ _("une seule fois") }}</span></p>
+      <p class="muted">{{ _("Valables 12 mois, en plus de ton forfait, sans filigrane, jusqu'à {s} secondes.", s=tier.max_seconds) }}</p>
+    {% else %}
+      <h2>{{ _("Forfait {plan}", plan=plan_name(plan.key)) }}</h2>
+      {{ m.plan_features(plan, tier) }}
+      {% if partner %}
+        <p class="notice">{{ _("Offert jusqu'au {date}. Ta carte sera enregistrée et le premier prélèvement aura lieu à cette date.", date=date(partner.free_until)) }}
+        {% if partner.end_choice in ('temp_discount', 'lifetime_discount') %}{{ _("Ta réduction partenaire de {p} % s'appliquera ensuite.", p=partner.end_percent) }}{% endif %}</p>
+      {% else %}
+        <p class="offer">{{ offer }}</p>
+        <p><span class="muted">{{ _("À payer aujourd'hui :") }}</span> <strong>{{ eur(today) }}</strong></p>
+        <form method="get" class="form inline">
+          <input type="hidden" name="plan" value="{{ plan.key }}">
+          <label class="grow">{{ _("Code promo") }}<input type="text" name="code" value="{{ code }}" autocapitalize="characters" maxlength="40"></label>
+          <button class="btn btn-ghost btn-sm" type="submit">{{ _("Appliquer") }}</button>
+        </form>
+        {% if error %}<p class="field-error">{{ _(error) }}</p>{% elif promo %}<p class="ok">{{ _("Code {code} appliqué.", code=promo.code) }}</p>{% endif %}
+        <p class="muted small">{{ _("Sans engagement : résiliable en 3 clics, effet à la fin du mois payé.") }}</p>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% if ready %}
+  <form method="post" action="/app/abonnement/payer" class="form">
+    {{ m.csrf_field() }}
+    {% if kind == 'pack' %}<input type="hidden" name="pack" value="{{ pack.key }}">{% else %}<input type="hidden" name="plan" value="{{ plan.key }}"><input type="hidden" name="code" value="{{ code if promo else '' }}">{% endif %}
+    <label class="check"><input type="checkbox" name="cgv" value="1" required> <span>{{ _("J'accepte les <a href=\"{cgv}\">conditions générales de vente</a>.", cgv='/' ~ lang ~ '/cgv')|safe }}</span></label>
+    <label class="check"><input type="checkbox" name="waiver" value="1" required> {{ _("Je demande à profiter du service tout de suite et je reconnais perdre mon droit de rétractation de 14 jours dès que ma première vidéo est fabriquée.") }}</label>
+    <button class="btn btn-lg btn-block" type="submit">{{ _("Continuer vers le paiement sécurisé") }}</button>
+    <p class="muted small center">{{ _("Paiement par carte avec Stripe. SagaStory ne voit jamais ton numéro de carte.") }}</p>
+  </form>
+  {% else %}
+    <p class="notice">{{ _("Le paiement en ligne ouvre très bientôt.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

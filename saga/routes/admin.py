@@ -1,0 +1,505 @@
+"""Espace admin (double vérification obligatoire) : tableau de bord, clients,
+partenaires, codes promo, vidéos sans limite, modération, journal, réglages."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+from stripe import StripeError
+
+from .. import audit, emails
+from .. import settings_store as cfg
+from ..config import get_settings
+from ..db import get_db, utcnow
+from ..models import (AuditLog, ContactMessage, CostEntry, Episode, ModerationEvent, OutboxEmail, PackPurchase,
+                      Partner, PromoCode, PromoRedemption, Story, User)
+from ..pipeline import costs
+from ..pipeline.providers import providers
+from ..pipeline.queue import enqueue_episode
+from ..plans import DEFAULT_VOICE, GENRES, PAID_PLANS, PLANS, STORY_LANGUAGES, TIERS, VOICES
+from ..security import mask
+from ..services import account, billing, deletion, partners, promo, stories
+from ..web import csrf_guard, redirect, render, require_admin
+
+router = APIRouter(prefix="/admin", dependencies=[Depends(csrf_guard)])
+
+SETTING_GROUPS = {
+    "ia": ["text_model", "text_effort", "image_provider", "image_model_standard", "image_model_premium",
+           "image_quality_standard", "image_quality_premium", "fal_model_standard", "fal_model_premium",
+           "voice_provider", "voice_model_standard", "voice_model_premium"],
+    "prix": ["usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "price_image_standard",
+             "price_image_premium", "price_voice_per_1k_chars", "spend_alert_eur"],
+    "site": ["enabled_genres", "min_age", "max_signups_per_ip", "indexing_enabled"],
+    "mail": ["smtp_host", "smtp_port", "smtp_user", "mail_from", "contact_email"],
+    "legal": ["legal_editor", "legal_address", "legal_registration", "legal_vat", "legal_phone",
+              "legal_director", "legal_host", "legal_mediator_name", "legal_mediator_url",
+              "legal_ai_providers", "legal_email_provider"],
+}
+SECRET_KEYS = ["anthropic_api_key", "openai_api_key", "fal_api_key", "stripe_secret_key",
+               "stripe_webhook_secret", "smtp_password"]
+CHOICES = {"image_provider": ("openai", "fal", "demo"), "voice_provider": ("openai", "demo"),
+           "text_effort": ("low", "medium", "high", "xhigh", "max")}
+NUMBERS = {"usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "price_image_standard",
+           "price_image_premium", "price_voice_per_1k_chars", "spend_alert_eur", "min_age",
+           "max_signups_per_ip", "smtp_port"}
+
+
+def _date(value: str) -> datetime | None:
+    try:
+        return datetime.strptime(value.strip(), "%Y-%m-%d") if value.strip() else None
+    except ValueError:
+        return None
+
+
+# --- Tableau de bord -----------------------------------------------------------------
+
+def checklist(db: Session) -> list[tuple[str, bool, str]]:
+    prov = providers(db)
+    s = get_settings()
+    legal_ok = all(cfg.get(k, db) for k in ("legal_editor", "legal_address", "legal_registration",
+                                             "legal_director", "legal_mediator_name"))
+    return [
+        ("Adresse du site en https", s.base_url.startswith("https://"), s.base_url),
+        ("Clé Anthropic (écriture des histoires)", prov["text"] != "demo", "Réglages ▸ Clés"),
+        ("Images (OpenAI ou fal.ai)", prov["image"] != "demo", "Réglages ▸ Clés et IA"),
+        ("Voix (OpenAI)", prov["voice"] != "demo", "Réglages ▸ Clés"),
+        ("E-mail (mot de passe SMTP)", cfg.is_set("smtp_password", db), "Réglages ▸ E-mail"),
+        ("Paiement Stripe initialisé", bool(cfg.get("stripe_price_pro", db) and cfg.is_set("stripe_webhook_secret", db)),
+         "Réglages ▸ Paiement"),
+        ("Identité légale complète", legal_ok, "Réglages ▸ Mentions légales"),
+        ("Référencement Google", cfg.get_bool("indexing_enabled", db), "désactivé tant que le site n'est pas ouvert"),
+    ]
+
+
+@router.get("")
+def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    now = utcnow()
+    today, month = costs.today_start(now), costs.month_start(now)
+    users = db.scalars(select(User).where(User.role == "user")).all()
+    by_plan = {k: 0 for k in ("free", *PAID_PLANS)}
+    mrr = 0
+    for u in users:
+        by_plan[account.effective_plan_key(u, now)] += 1
+        if u.sub_plan and u.sub_status in ("active", "past_due"):
+            mrr += PLANS[u.sub_plan].price_cents
+    week = now - timedelta(days=7)
+    ep_counts = dict(db.execute(select(Episode.status, func.count(Episode.id)).where(
+        Episode.created_at >= week).group_by(Episode.status)).all())
+    series = costs.daily_series(db, 30)
+    open_msgs = dict(db.execute(select(ContactMessage.kind, func.count(ContactMessage.id)).where(
+        ContactMessage.status == "open").group_by(ContactMessage.kind)).all())
+    gdpr_due = [(m, m.created_at + timedelta(days=30)) for m in db.scalars(
+        select(ContactMessage).where(ContactMessage.kind == "gdpr", ContactMessage.status == "open")
+        .order_by(ContactMessage.created_at)).all()]
+    return render(request, "admin/dashboard.html", spent_today=costs.spent_since(db, today),
+                  spent_month=costs.spent_since(db, month), alert=cfg.get_float("spend_alert_eur", db),
+                  series=series, series_max=max([v for _d, v in series] + [1]), by_plan=by_plan, mrr=mrr,
+                  ep_counts=ep_counts, in_progress=db.scalar(select(func.count(Episode.id)).where(
+                      Episode.status.in_(("queued", "writing", "images", "voice", "rendering")))) or 0,
+                  open_msgs=open_msgs, gdpr_due=gdpr_due, checks=checklist(db), prov=providers(db),
+                  refused_todo=db.scalar(select(func.count(ModerationEvent.id)).where(
+                      ModerationEvent.reviewed.is_(False))) or 0, partners_active=partners.count_active(db))
+
+
+# --- Clients -------------------------------------------------------------------------
+
+@router.get("/clients")
+def clients(request: Request, q: str = "", db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    stmt = select(User).order_by(User.created_at.desc()).limit(100)
+    q = q.strip()
+    if q:
+        like = f"%{q.lower()}%"
+        stmt = select(User).where(or_(func.lower(User.email).like(like), User.customer_no.like(f"%{q.upper()}%"))) \
+            .order_by(User.created_at.desc()).limit(100)
+    rows = db.scalars(stmt).all()
+    return render(request, "admin/clients.html", rows=rows, q=q, plan_of=account.effective_plan_key)
+
+
+def _client(db: Session, user_id: int) -> User:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404)
+    return user
+
+
+@router.get("/clients/{user_id}")
+def client_detail(request: Request, user_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    user = _client(db, user_id)
+    eps = db.scalars(select(Episode).where(Episode.user_id == user.id).order_by(Episode.created_at.desc())
+                     .limit(100)).all()
+    packs = db.scalars(select(PackPurchase).where(PackPurchase.user_id == user.id)).all()
+    redemptions = db.execute(select(PromoRedemption, PromoCode).join(PromoCode).where(
+        PromoRedemption.user_id == user.id)).all()
+    partner = db.scalar(select(Partner).where(Partner.user_id == user.id))
+    spent = db.scalar(select(func.coalesce(func.sum(CostEntry.cost_micros), 0)).where(CostEntry.user_id == user.id))
+    return render(request, "admin/client.html", c=user, episodes=eps, packs=packs, redemptions=redemptions,
+                  partner=partner, plan_key=account.effective_plan_key(user),
+                  used=account.used_plan_videos(db, user), remaining=account.remaining_plan_videos(db, user),
+                  spent=spent, paid_plans=PAID_PLANS, end_choices=partners.END_CHOICES)
+
+
+@router.post("/clients/{user_id}/forfait")
+def set_comp_plan(request: Request, user_id: int, plan: str = Form(""), until: str = Form(""),
+                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    user = _client(db, user_id)
+    if user.is_admin:
+        return redirect(f"/admin/clients/{user_id}")
+    if plan in PAID_PLANS:
+        user.comp_plan, user.comp_until, user.comp_reason = plan, _date(until), "admin"
+    else:
+        if user.comp_plan and not (user.sub_plan and user.sub_status in account.ACTIVE_SUB):
+            user.paid_ended_at = utcnow()
+        user.comp_plan = user.comp_until = user.comp_reason = None
+    audit.log(db, admin.email, "forfait_modifie", user.customer_no, forfait=plan or "aucun", jusqu_au=until or "")
+    db.commit()
+    return redirect(f"/admin/clients/{user_id}", "admin_ok")
+
+
+@router.post("/clients/{user_id}/statut")
+def set_status(request: Request, user_id: int, action: str = Form(""), reason: str = Form(""),
+               db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    user = _client(db, user_id)
+    if user.is_admin:
+        return redirect(f"/admin/clients/{user_id}")
+    if action == "suspend":
+        user.status, user.suspended_reason = "suspended", reason.strip()[:500]
+        user.sessions_valid_after = utcnow()
+    elif action == "reactivate":
+        user.status, user.suspended_reason = "active", None
+    elif action == "verify":
+        user.email_verified_at = user.email_verified_at or utcnow()
+    else:
+        return redirect(f"/admin/clients/{user_id}")
+    audit.log(db, admin.email, f"client_{action}", user.customer_no, raison=reason.strip()[:200])
+    db.commit()
+    return redirect(f"/admin/clients/{user_id}", "admin_ok")
+
+
+@router.post("/clients/{user_id}/supprimer")
+def delete_client(request: Request, user_id: int, confirm: str = Form(""), db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    user = _client(db, user_id)
+    if user.is_admin or confirm.strip().upper() != user.customer_no:
+        return redirect(f"/admin/clients/{user_id}", "error")
+    deletion.delete_account(db, user, admin.email)
+    return redirect("/admin/clients", "admin_ok")
+
+
+@router.get("/video/{episode_id}.mp4")
+def any_video(episode_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    ep = db.get(Episode, episode_id)
+    if ep is None or ep.status != "done" or not ep.video_path:
+        raise HTTPException(status_code=404)
+    root = stories.media_root()
+    path = (root / ep.video_path).resolve()
+    if root not in path.parents or not path.is_file():
+        raise HTTPException(status_code=404)
+    if ep.user_id != admin.id:
+        audit.log(db, admin.email, "video_consultee", f"vidéo {ep.id}")
+        db.commit()
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/videos/{episode_id}/supprimer")
+def delete_any_video(request: Request, episode_id: int, reason: str = Form(""), back: str = Form("/admin"),
+                     db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    ep = db.get(Episode, episode_id)
+    if ep is None or ep.in_progress:
+        return redirect(back if back.startswith("/admin") else "/admin", "error")
+    owner = db.get(User, ep.user_id)
+    audit.log(db, admin.email, "video_supprimee", f"vidéo {ep.id} de {owner.customer_no if owner else '?'}",
+              raison=reason.strip()[:300])
+    stories.delete_episode(db, ep)
+    db.commit()
+    return redirect(back if back.startswith("/admin") else "/admin", "admin_ok")
+
+
+# --- Partenaires ---------------------------------------------------------------------
+
+@router.get("/partenaires")
+def partners_page(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    rows = db.scalars(select(Partner).order_by(Partner.active.desc(), Partner.free_until)).all()
+    return render(request, "admin/partners.html", rows=rows, stats={p.id: partners.stats(db, p) for p in rows},
+                  end_choices=partners.END_CHOICES, paid_plans=PAID_PLANS, error=None, form={})
+
+
+@router.post("/partenaires")
+def partner_activate(request: Request, customer_no: str = Form(""), plan: str = Form("pro"),
+                     months: int = Form(3), end_choice: str = Form("normal"), end_percent: int = Form(0),
+                     end_months: int = Form(0), code: str = Form(""), code_percent: int = Form(0),
+                     code_months: int = Form(0), db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    form = {"customer_no": customer_no, "plan": plan, "months": months, "end_choice": end_choice,
+            "end_percent": end_percent, "end_months": end_months, "code": code, "code_percent": code_percent,
+            "code_months": code_months}
+    user = db.scalar(select(User).where(User.customer_no == customer_no.strip().upper()))
+    error = None
+    if user is None:
+        error = "Aucun client avec ce numéro (format SG-123456)."
+    elif plan not in PAID_PLANS:
+        error = "Forfait inconnu."
+    else:
+        try:
+            partners.activate(db, admin.email, user, plan=plan, months=months, end_choice=end_choice,
+                              end_percent=end_percent, end_months=end_months, code=code,
+                              code_percent=code_percent, code_months=code_months)
+        except ValueError as exc:
+            db.rollback()
+            error = str(exc)
+    if error:
+        rows = db.scalars(select(Partner).order_by(Partner.active.desc(), Partner.free_until)).all()
+        return render(request, "admin/partners.html", status_code=400, rows=rows,
+                      stats={p.id: partners.stats(db, p) for p in rows}, end_choices=partners.END_CHOICES,
+                      paid_plans=PAID_PLANS, error=error, form=form)
+    return redirect("/admin/partenaires", "admin_ok")
+
+
+@router.post("/partenaires/{partner_id}/{action}")
+def partner_action(request: Request, partner_id: int, action: str, months: int = Form(1),
+                   db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    partner = db.get(Partner, partner_id)
+    if partner is None:
+        raise HTTPException(status_code=404)
+    if action == "prolonger" and 1 <= months <= 36:
+        partners.extend(db, admin.email, partner, months)
+    elif action == "terminer" and partner.active:
+        partners.end(db, admin.email, partner)
+    return redirect("/admin/partenaires", "admin_ok")
+
+
+# --- Codes promo ---------------------------------------------------------------------
+
+def _codes(db: Session):
+    rows = db.scalars(select(PromoCode).order_by(PromoCode.created_at.desc())).all()
+    used = dict(db.execute(select(PromoRedemption.promo_id, func.count(PromoRedemption.id))
+                           .group_by(PromoRedemption.promo_id)).all())
+    return rows, used
+
+
+@router.get("/codes")
+def codes_page(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    rows, used = _codes(db)
+    return render(request, "admin/codes.html", rows=rows, used=used, summary=promo.summary,
+                  paid_plans=PAID_PLANS, error=None, form={})
+
+
+@router.post("/codes")
+def code_create(request: Request, code: str = Form(""), kind: str = Form("percent"), percent: int = Form(0),
+                months: int = Form(0), forever: str | None = Form(None), paid_months: int = Form(0),
+                free_months: int = Form(0), plans: list[str] = Form([]), valid_from: str = Form(""),
+                valid_until: str = Form(""), max_redemptions: str = Form(""), once: str | None = Form(None),
+                new_only: str | None = Form(None), db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    code = promo.normalize(code)
+    form = {"code": code, "kind": kind, "percent": percent, "months": months, "forever": forever,
+            "paid_months": paid_months, "free_months": free_months, "plans": plans, "valid_from": valid_from,
+            "valid_until": valid_until, "max_redemptions": max_redemptions, "once": once, "new_only": new_only}
+    plans = [p for p in plans if p in PAID_PLANS]
+    error = None
+    if not promo.CODE_RE.match(code):
+        error = "Le code doit faire 3 à 40 caractères : lettres, chiffres, tirets."
+    elif db.scalar(select(PromoCode.id).where(PromoCode.code == code)):
+        error = "Ce code existe déjà."
+    elif kind not in ("percent", "free_months"):
+        error = "Type de code inconnu."
+    elif kind == "percent" and not (1 <= percent <= 100 and (forever or 1 <= months <= 36)):
+        error = "Réduction : un pourcentage de 1 à 100, pendant 1 à 36 mois (ou à vie)."
+    elif kind == "free_months" and not (1 <= free_months <= 12 and 0 <= paid_months <= 12):
+        error = "Mois offerts : 1 à 12 mois offerts, après 0 à 12 mois payés."
+    elif not plans:
+        error = "Choisis au moins un forfait."
+    elif max_redemptions.strip() and not max_redemptions.strip().isdigit():
+        error = "Le nombre maximum d'utilisations doit être un nombre."
+    if error:
+        rows, used = _codes(db)
+        return render(request, "admin/codes.html", status_code=400, rows=rows, used=used, summary=promo.summary,
+                      paid_plans=PAID_PLANS, error=error, form=form)
+    row = PromoCode(code=code, kind=kind, percent=percent if kind == "percent" else 0,
+                    months=0 if (kind != "percent" or forever) else months,
+                    forever=bool(kind == "percent" and forever), paid_months=paid_months if kind == "free_months" else 0,
+                    free_months=free_months if kind == "free_months" else 0, plans=",".join(plans),
+                    valid_from=_date(valid_from), valid_until=_date(valid_until),
+                    max_redemptions=int(max_redemptions) if max_redemptions.strip() else None,
+                    once_per_customer=bool(once), new_customers_only=bool(new_only))
+    db.add(row)
+    audit.log(db, admin.email, "code_cree", code, detail=promo.summary(row), forfaits=row.plans)
+    db.commit()
+    return redirect("/admin/codes", "admin_ok")
+
+
+@router.post("/codes/{code_id}/basculer")
+def code_toggle(request: Request, code_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    row = db.get(PromoCode, code_id)
+    if row is None:
+        raise HTTPException(status_code=404)
+    row.active = not row.active
+    audit.log(db, admin.email, "code_active" if row.active else "code_desactive", row.code)
+    db.commit()
+    return redirect("/admin/codes", "admin_ok")
+
+
+# --- Vidéos sans limite ----------------------------------------------------------------
+
+@router.get("/videos")
+def videos_page(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    mine = db.scalars(select(Episode).where(Episode.user_id == admin.id).order_by(Episode.created_at.desc())
+                      .limit(60)).all()
+    return render(request, "admin/videos.html", episodes=mine, genres=GENRES, languages=STORY_LANGUAGES,
+                  voices=VOICES, tiers=TIERS, error=None, prov=providers(db))
+
+
+@router.post("/videos")
+def videos_create(request: Request, idea: str = Form(""), genre: str = Form("mystere"), language: str = Form("fr"),
+                  voice: str = Form(""), tier: str = Form("premium"), db: Session = Depends(get_db),
+                  admin: User = Depends(require_admin)):
+    idea = " ".join(idea.split())
+    if not 5 <= len(idea) <= 500 or genre not in GENRES or language not in STORY_LANGUAGES or tier not in TIERS:
+        return redirect("/admin/videos", "error")
+    voice = voice if voice in VOICES else DEFAULT_VOICE.get(genre, "onyx")
+    reservation = account.reserve(db, admin, admin_tier=tier)
+    story = stories.new_story(db, admin, genre, language, voice)
+    ep = stories.create_episode(db, admin, story, idea, reservation)
+    db.commit()
+    enqueue_episode(ep.id, priority=True)
+    return redirect(f"/app/episode/{ep.id}")
+
+
+@router.post("/videos/{episode_id}/exemple")
+def toggle_example(request: Request, episode_id: int, db: Session = Depends(get_db),
+                   admin: User = Depends(require_admin)):
+    ep = db.get(Episode, episode_id)
+    if ep is None or ep.user_id != admin.id or ep.status != "done":
+        raise HTTPException(status_code=404)
+    ep.is_example = not ep.is_example
+    audit.log(db, admin.email, "exemple_publie" if ep.is_example else "exemple_retire", f"vidéo {ep.id}")
+    db.commit()
+    return redirect("/admin/videos", "admin_ok")
+
+
+# --- Modération : idées refusées, signalements, messages et demandes RGPD -------------
+
+@router.get("/moderation")
+def moderation(request: Request, tab: str = "refus", db: Session = Depends(get_db),
+               admin: User = Depends(require_admin)):
+    tab = tab if tab in ("refus", "signalements", "messages") else "refus"
+    refused = msgs = []
+    if tab == "refus":
+        refused = db.execute(select(ModerationEvent, User).outerjoin(User, User.id == ModerationEvent.user_id)
+                             .order_by(ModerationEvent.reviewed, ModerationEvent.created_at.desc()).limit(200)).all()
+    else:
+        kinds = ("report",) if tab == "signalements" else ("question", "gdpr")
+        msgs = db.scalars(select(ContactMessage).where(ContactMessage.kind.in_(kinds))
+                          .order_by(ContactMessage.status.desc(), ContactMessage.created_at.desc()).limit(200)).all()
+    return render(request, "admin/moderation.html", tab=tab, refused=refused, msgs=msgs,
+                  due=lambda m: m.created_at + timedelta(days=30))
+
+
+@router.post("/moderation/refus/{event_id}")
+def review_refusal(request: Request, event_id: int, note: str = Form(""), db: Session = Depends(get_db),
+                   admin: User = Depends(require_admin)):
+    ev = db.get(ModerationEvent, event_id)
+    if ev is None:
+        raise HTTPException(status_code=404)
+    ev.reviewed, ev.admin_note = True, note.strip()[:1000]
+    audit.log(db, admin.email, "refus_verifie", f"refus {ev.id}")
+    db.commit()
+    return redirect("/admin/moderation?tab=refus", "admin_ok")
+
+
+@router.post("/moderation/messages/{msg_id}")
+def close_message(request: Request, msg_id: int, decision: str = Form(""), notify: str | None = Form(None),
+                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    msg = db.get(ContactMessage, msg_id)
+    if msg is None:
+        raise HTTPException(status_code=404)
+    msg.status, msg.decision, msg.decided_at = "closed", decision.strip()[:3000], utcnow()
+    if msg.kind == "report" and notify and msg.decision:
+        emails.send_report_decision(db, msg.email, msg.lang, msg.decision)
+    audit.log(db, admin.email, "message_traite", f"{msg.kind} {msg.id}")
+    db.commit()
+    tab = "signalements" if msg.kind == "report" else "messages"
+    return redirect(f"/admin/moderation?tab={tab}", "admin_ok")
+
+
+# --- Journal -------------------------------------------------------------------------
+
+@router.get("/journal")
+def journal(request: Request, page: int = 1, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    page = max(1, page)
+    rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).offset((page - 1) * 100).limit(100)).all()
+    mails = db.scalars(select(OutboxEmail).order_by(OutboxEmail.created_at.desc()).limit(20)).all()
+    return render(request, "admin/journal.html", rows=rows, page=page, mails=mails)
+
+
+# --- Réglages ------------------------------------------------------------------------
+
+@router.get("/reglages")
+def settings_page(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    values = {k: cfg.get(k, db) for group in SETTING_GROUPS.values() for k in group}
+    secrets_view = {k: mask(cfg.get(k, db)) for k in SECRET_KEYS}
+    return render(request, "admin/settings.html", values=values, secrets=secrets_view, choices=CHOICES,
+                  genres=GENRES, enabled=set(values["enabled_genres"].split(",")), prov=providers(db),
+                  stripe_prices={k: cfg.get(f"stripe_price_{k}", db) for k in billing.LOOKUP},
+                  webhook_url=get_settings().base_url.rstrip("/") + "/stripe/webhook")
+
+
+@router.post("/reglages")
+async def settings_save(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    form = await request.form()
+    group = form.get("group", "")
+    changed = []
+    if group == "cles":
+        for key in SECRET_KEYS:
+            value = (form.get(key) or "").strip()
+            if form.get(f"clear_{key}"):
+                cfg.set_value(db, key, "")
+                changed.append(f"{key} effacée")
+            elif value:
+                cfg.set_value(db, key, value)
+                changed.append(f"{key} changée")
+    elif group in SETTING_GROUPS:
+        for key in SETTING_GROUPS[group]:
+            if key == "enabled_genres":
+                value = ",".join(g for g in GENRES if form.get(f"genre_{g}")) or "mystere"
+            elif key == "indexing_enabled":
+                value = "1" if form.get(key) else "0"
+            else:
+                value = str(form.get(key, "")).strip()
+            if key in CHOICES and value not in CHOICES[key]:
+                continue
+            if key in NUMBERS:
+                try:
+                    float(value.replace(",", "."))
+                    value = value.replace(",", ".")
+                except ValueError:
+                    continue
+            if value != cfg.get(key, db):
+                cfg.set_value(db, key, value)
+                changed.append(key)
+    if changed:
+        audit.log(db, admin.email, "reglages_modifies", group, champs=", ".join(changed))
+    db.commit()
+    cfg.clear_cache()
+    return redirect("/admin/reglages", "saved")
+
+
+@router.post("/reglages/stripe")
+def stripe_init(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    try:
+        done = billing.setup_stripe(db)
+    except (billing.BillingError, StripeError) as exc:
+        db.rollback()
+        return render(request, "app/notice.html", status_code=400, title="Stripe n'a pas pu être initialisé",
+                      text=f"Message de Stripe : {getattr(exc, 'user_message', None) or exc}", back="/admin/reglages")
+    audit.log(db, admin.email, "stripe_initialise", "", fait=", ".join(done) or "déjà prêt")
+    db.commit()
+    cfg.clear_cache()
+    return redirect("/admin/reglages", "stripe_ready")
+
+
+@router.post("/reglages/test-email")
+def test_email(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    emails.send_email(db, cfg.get("contact_email", db), "Test SagaStory",
+                      "Cet e-mail de test prouve que l'envoi fonctionne.")
+    return redirect("/admin/reglages", "test_mail")

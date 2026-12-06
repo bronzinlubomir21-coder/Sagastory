@@ -1,0 +1,32 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Conditions générales de vente · SagaStory{% endblock %}
+{% block legal %}
+<h1>Conditions générales de vente</h1>
+<p>Ces conditions s'appliquent aux forfaits payants et aux packs de vidéos vendus par {{ v('legal_editor', "éditeur") }} sur sagastory.fr. Elles s'acceptent en cochant la case prévue avant le paiement.</p>
+<h2>1. Prix</h2>
+<p>Les prix sont en euros, toutes taxes comprises : Essentiel {{ eur(plans.essentiel.price_cents) }}, Créateur {{ eur(plans.createur.price_cents) }} et Pro {{ eur(plans.pro.price_cents) }} par mois ; packs de 5 vidéos à {{ eur(packs.pack_hd.price_cents) }} (1080p) ou {{ eur(packs.pack_premium.price_cents) }} (premium). {{ v('legal_vat', "mention de TVA") }}.</p>
+<h2>2. Commande</h2>
+<p>Le paiement se fait par carte bancaire via Stripe ; SagaStory ne voit jamais le numéro de carte. Un e-mail confirme la commande. Les factures sont disponibles à tout moment dans la page Abonnement.</p>
+<h2>3. Renouvellement</h2>
+<p>L'abonnement se renouvelle automatiquement chaque mois, à la même date, jusqu'à sa résiliation.</p>
+<h2>4. Résiliation</h2>
+<p>La résiliation se fait en 3 clics depuis la page Abonnement (Abonnement ▸ Résilier ▸ Confirmer), sans frais. Elle prend effet à la fin du mois payé ; un e-mail la confirme. Le compte repasse ensuite en Gratuit.</p>
+<h2>5. Changement de forfait</h2>
+<p>Un forfait supérieur s'applique tout de suite : la différence est payée au prorata des jours restants. Un forfait inférieur s'applique au début du mois suivant.</p>
+<h2>6. Packs</h2>
+<p>Un pack ajoute 5 vidéos au quota du forfait, sans filigrane. Elles sont valables 12 mois à compter de l'achat.</p>
+<h2>7. Codes promo</h2>
+<p>Avant le paiement, le client voit le prix réduit, sa durée et le prix normal qui s'applique ensuite. Un seul code peut être utilisé à la fois.</p>
+<h2>8. Paiement refusé</h2>
+<p>Si un paiement échoue, de nouvelles tentatives sont faites pendant 7 jours ; le client est invité à mettre à jour sa carte. Passé ce délai, l'abonnement s'arrête et le compte repasse en Gratuit.</p>
+<h2>9. Droit de rétractation</h2>
+<p>Le client dispose de 14 jours à compter de l'achat pour changer d'avis, en écrivant à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a> (une simple déclaration suffit ; modèle ci-dessous). Le service étant fourni tout de suite à sa demande, le client reconnaît, en cochant la case prévue avant le paiement, perdre ce droit dès que sa première vidéo est fabriquée (article L221-28 du Code de la consommation). Le remboursement intervient sous 14 jours, par le même moyen de paiement.</p>
+<p class="card small">Modèle de formulaire de rétractation : « À l'attention de {{ v('legal_editor', "éditeur") }}, {{ v('legal_address', "adresse") }}, {{ info.contact_email }} : je vous notifie par la présente ma rétractation du contrat portant sur [forfait ou pack], commandé le [date], numéro client [SG-…], nom [nom], date [date]. »</p>
+<h2>10. Garantie</h2>
+<p>Le client bénéficie de la garantie légale de conformité des contenus et services numériques (articles L224-25-12 et suivants du Code de la consommation).</p>
+<h2>11. Hausse de prix</h2>
+<p>Toute hausse de prix est annoncée par e-mail 30 jours avant de s'appliquer ; le client peut résilier avant cette date.</p>
+<h2>12. Réclamations et litiges</h2>
+<p>Toute réclamation s'adresse par écrit à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>. À défaut d'accord, le client peut saisir gratuitement le médiateur de la consommation : {{ v('legal_mediator_name', "nom du médiateur") }}, {% if info.legal_mediator_url %}<a href="{{ info.legal_mediator_url }}" rel="noopener">{{ info.legal_mediator_url }}</a>{% else %}<span class="placeholder">[site du médiateur]</span>{% endif %}. Le droit français s'applique.</p>
+{% endblock %}

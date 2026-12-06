@@ -1,0 +1,81 @@
+/* SagaStory : petits comportements de page. Aucun traceur, aucun service extérieur. */
+(function () {
+  "use strict";
+
+  // Suivi de la fabrication d'un épisode : la page se recharge quand la vidéo est prête.
+  function poll(box) {
+    var url = box.getAttribute("data-poll");
+    var bar = box.querySelector("[data-progress]");
+    var label = box.querySelector("[data-label]");
+    var delay = 3000;
+    function tick() {
+      fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+        .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+        .then(function (data) {
+          if (bar && typeof data.progress === "number") { bar.value = data.progress; bar.textContent = data.progress + " %"; }
+          if (label && data.label) { label.textContent = data.label; }
+          if (["queued", "writing", "images", "voice", "rendering"].indexOf(data.status) === -1) {
+            window.location.reload();
+            return;
+          }
+          delay = 3000;
+          setTimeout(tick, delay);
+        })
+        .catch(function () { delay = Math.min(delay * 2, 30000); setTimeout(tick, delay); });
+    }
+    setTimeout(tick, delay);
+  }
+
+  // « Enregistrer la vidéo » : feuille de partage de l'iPhone (Enregistrer la vidéo -> Photos).
+  function shareButton(btn) {
+    if (!navigator.share || !navigator.canShare || typeof File === "undefined") { return; }
+    try {
+      if (!navigator.canShare({ files: [new File([""], "test.mp4", { type: "video/mp4" })] })) { return; }
+    } catch (e) { return; }
+    var file = null;
+    var url = btn.getAttribute("data-share-video");
+    var name = btn.getAttribute("data-name") || "sagastory.mp4";
+    var ready = btn.getAttribute("data-label-ready") || btn.textContent;
+    var loading = btn.getAttribute("data-label-loading") || ready;
+    btn.hidden = false;
+    // Le fichier est préparé à l'avance : Safari n'autorise le partage que juste après le toucher.
+    btn.disabled = true;
+    btn.textContent = loading;
+    fetch(url, { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.blob(); })
+      .then(function (blob) {
+        file = new File([blob], name, { type: "video/mp4" });
+        btn.disabled = false;
+        btn.textContent = ready;
+      })
+      .catch(function () { btn.hidden = true; });
+    btn.addEventListener("click", function () {
+      if (!file) { return; }
+      navigator.share({ files: [file] }).catch(function () { /* partage annulé */ });
+    });
+  }
+
+  // Formulaires sensibles : demande de confirmation.
+  function confirmForm(form) {
+    form.addEventListener("submit", function (ev) {
+      if (!window.confirm(form.getAttribute("data-confirm"))) { ev.preventDefault(); }
+    });
+  }
+
+  // Évite le double envoi (double toucher sur mobile).
+  function onceSubmit(form) {
+    form.addEventListener("submit", function (ev) {
+      if (ev.defaultPrevented) { return; }
+      if (form.getAttribute("data-sent")) { ev.preventDefault(); return; }
+      form.setAttribute("data-sent", "1");
+      setTimeout(function () { form.removeAttribute("data-sent"); }, 8000);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), poll);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-share-video]"), shareButton);
+    Array.prototype.forEach.call(document.querySelectorAll("form[data-confirm]"), confirmForm);
+    Array.prototype.forEach.call(document.querySelectorAll("form[method=post]"), onceSubmit);
+  });
+})();

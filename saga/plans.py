@@ -1,0 +1,115 @@
+"""Forfaits, packs et niveaux de qualité, tels que validés dans le document 1."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Tier:
+    key: str
+    width: int
+    height: int
+    max_seconds: int
+    images_per_minute: int
+    image_quality: str  # standard | premium : modèle d'image utilisé
+    voice_style: str    # standard | expressive
+
+
+TIERS: dict[str, Tier] = {
+    # 720p, 30 s max, 1 image toutes les 5 s
+    "standard": Tier("standard", 720, 1280, 30, 12, "standard", "standard"),
+    # 1080p, 60 s max, 10 images par minute
+    "hd": Tier("hd", 1080, 1920, 60, 10, "standard", "standard"),
+    # 1080p premium : images haut de gamme, deux fois plus d'images, voix expressives
+    "premium": Tier("premium", 1080, 1920, 90, 20, "premium", "expressive"),
+}
+TIER_RANK = {"standard": 0, "hd": 1, "premium": 2}
+
+
+@dataclass(frozen=True)
+class Plan:
+    key: str
+    price_cents: int
+    monthly_videos: int | None  # None = sans limite (admin)
+    stored_videos: int | None   # None = sans limite (admin)
+    tier: str
+    watermark: bool
+    voice_choice: bool
+    priority: bool
+    rank: int
+
+
+PLANS: dict[str, Plan] = {
+    "free": Plan("free", 0, 1, 1, "standard", True, False, False, 0),
+    "essentiel": Plan("essentiel", 499, 5, 3, "standard", True, False, False, 1),
+    "createur": Plan("createur", 4499, 15, 10, "hd", False, True, False, 2),
+    "pro": Plan("pro", 4999, 30, 50, "premium", False, True, True, 3),
+    "admin": Plan("admin", 0, None, None, "premium", False, True, True, 9),
+}
+PAID_PLANS = ("essentiel", "createur", "pro")
+
+PLAN_NAMES = {
+    "fr": {"free": "Gratuit", "essentiel": "Essentiel", "createur": "Créateur", "pro": "Pro", "admin": "Admin"},
+    "en": {"free": "Free", "essentiel": "Essential", "createur": "Creator", "pro": "Pro", "admin": "Admin"},
+}
+
+
+@dataclass(frozen=True)
+class Pack:
+    key: str
+    price_cents: int
+    credits: int
+    tier: str
+    valid_months: int
+
+
+PACKS: dict[str, Pack] = {
+    "pack_hd": Pack("pack_hd", 999, 5, "hd", 12),
+    "pack_premium": Pack("pack_premium", 1499, 5, "premium", 12),
+}
+
+# Après l'arrêt d'un abonnement (ou d'une gratuité partenaire), les vidéos en
+# trop restent ce nombre de jours avant d'être effacées.
+GRACE_DAYS = 30
+# En Gratuit, chaque vidéo est effacée après ce nombre de jours.
+FREE_RETENTION_DAYS = 7
+
+GENRES = ("mystere", "horreur", "romance")
+GENRE_NAMES = {
+    "fr": {"mystere": "Mystère", "horreur": "Horreur", "romance": "Romance"},
+    "en": {"mystere": "Mystery", "horreur": "Horror", "romance": "Romance"},
+}
+
+# Langues proposées pour les histoires (l'IA écrit et la voix parle dans ces langues).
+STORY_LANGUAGES = {
+    "fr": "Français", "en": "English", "es": "Español", "de": "Deutsch", "it": "Italiano",
+    "pt": "Português", "nl": "Nederlands", "pl": "Polski", "ro": "Română", "sv": "Svenska",
+    "da": "Dansk", "no": "Norsk", "fi": "Suomi", "cs": "Čeština", "sk": "Slovenčina",
+    "hu": "Magyar", "el": "Ελληνικά", "tr": "Türkçe", "ru": "Русский", "uk": "Українська",
+    "ar": "العربية", "he": "עברית", "fa": "فارسی", "hi": "हिन्दी", "bn": "বাংলা",
+    "ur": "اردو", "id": "Bahasa Indonesia", "ms": "Bahasa Melayu", "vi": "Tiếng Việt",
+    "th": "ไทย", "tl": "Filipino", "sw": "Kiswahili", "ja": "日本語", "ko": "한국어",
+    "zh": "中文", "ca": "Català", "hr": "Hrvatski", "sr": "Српски", "bg": "Български",
+    "lt": "Lietuvių", "lv": "Latviešu", "et": "Eesti", "sl": "Slovenščina", "is": "Íslenska",
+    "ta": "தமிழ்", "te": "తెలుగు", "mr": "मराठी", "af": "Afrikaans",
+}
+
+# Voix proposées (fournisseur OpenAI). Le choix est ouvert à partir du Créateur.
+VOICES = ("alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse")
+DEFAULT_VOICE = {"mystere": "onyx", "horreur": "ash", "romance": "coral"}
+
+
+def plan_name(key: str, lang: str) -> str:
+    return PLAN_NAMES.get(lang, PLAN_NAMES["en"]).get(key, key)
+
+
+def genre_name(key: str, lang: str) -> str:
+    return GENRE_NAMES.get(lang, GENRE_NAMES["en"]).get(key, key)
+
+
+def best_tier(*tiers: str) -> str:
+    return max(tiers, key=lambda t: TIER_RANK[t])
+
+
+def scene_count(tier: Tier) -> int:
+    return max(3, round(tier.max_seconds / 60 * tier.images_per_minute))

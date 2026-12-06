@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Espace plein") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <h1>{{ _("Ton espace est plein") }}</h1>
+  <p class="lead">{{ _("Ton forfait garde {n} vidéo(s). Pour en fabriquer une nouvelle, supprime d'abord une ancienne vidéo.", n=q.limit) }}</p>
+  <p class="notice notice-warn"><strong>{{ _("Télécharge ta vidéo d'abord") }}</strong> : {{ _("une vidéo supprimée ne peut pas revenir.") }}</p>
+  {% if not q.full %}
+    <p class="notice">{{ _("Tu as de nouveau de la place.") }}
+      {% if suite %}<a href="/app/episode/{{ suite }}">{{ _("Revenir à la suite") }}</a>{% else %}<a href="/app/nouvelle">{{ _("Créer une histoire") }}</a>{% endif %}</p>
+  {% endif %}
+  <ul class="stored">
+    {% for ep in episodes %}
+      <li class="card stored-item">
+        {% if ep.thumb_path %}<img src="/app/miniature/{{ ep.id }}.jpg" alt="" width="72" height="128" loading="lazy">{% endif %}
+        <div>
+          <p><strong>{{ ep.story.title }}</strong> · #{{ ep.number }}</p>
+          <p class="muted small">{{ date(ep.created_at) }} · {{ size(ep.size_bytes) }}</p>
+          <p><a class="btn btn-ghost btn-sm" href="/app/video/{{ ep.id }}/telecharger" download>{{ _("Télécharger") }}</a></p>
+          <form method="post" action="/app/episode/{{ ep.id }}/supprimer" class="form">
+            {{ m.csrf_field() }}<input type="hidden" name="next" value="{{ next_url }}">
+            <label class="check"><input type="checkbox" name="confirm" value="1"> {{ _("J'ai téléchargé ma vidéo") }}</label>
+            <button class="btn btn-danger btn-sm" type="submit">{{ _("Supprimer la vidéo et son texte") }}</button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="muted">{{ _("Besoin de plus de place ?") }} <a href="/app/abonnement">{{ _("Voir les forfaits") }}</a></p>
+</section>
+{% endblock %}

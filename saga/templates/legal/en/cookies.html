@@ -1,0 +1,17 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Cookies · SagaStory{% endblock %}
+{% block legal %}
+<h1>Cookies</h1>
+<p>SagaStory uses only cookies that are essential for the site to work. They do not require your consent, which is why no banner is shown. No advertising or audience measurement cookies.</p>
+<table class="table">
+  <thead><tr><th>Cookie</th><th>Role</th><th>Duration</th></tr></thead>
+  <tbody>
+    <tr><td><code>ss_session</code></td><td>Keeping you signed in</td><td>30 days (12 hours for the administrator)</td></tr>
+    <tr><td><code>ss_csrf</code></td><td>Form security</td><td>30 days</td></tr>
+    <tr><td><code>ss_lang</code></td><td>Remembering your language</td><td>1 year</td></tr>
+    <tr><td><code>ss_flash</code></td><td>Showing a message after an action</td><td>2 minutes</td></tr>
+  </tbody>
+</table>
+<p>At checkout, Stripe's secure page sets its own cookies, needed for payment and fraud prevention.</p>
+{% endblock %}

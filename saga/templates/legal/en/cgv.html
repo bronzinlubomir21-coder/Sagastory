@@ -1,0 +1,32 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Terms of sale · SagaStory{% endblock %}
+{% block legal %}
+<h1>Terms of sale</h1>
+<p>These terms apply to the paid plans and video packs sold by {{ v('legal_editor', "publisher") }} on sagastory.fr. They are accepted by ticking the box before payment.</p>
+<h2>1. Prices</h2>
+<p>Prices are in euros, all taxes included: Essential {{ eur(plans.essentiel.price_cents) }}, Creator {{ eur(plans.createur.price_cents) }} and Pro {{ eur(plans.pro.price_cents) }} per month; packs of 5 videos at {{ eur(packs.pack_hd.price_cents) }} (1080p) or {{ eur(packs.pack_premium.price_cents) }} (premium). {{ v('legal_vat', "VAT notice") }}.</p>
+<h2>2. Order</h2>
+<p>Payment is made by card through Stripe; SagaStory never sees the card number. An email confirms the order. Invoices are available at any time on the Subscription page.</p>
+<h2>3. Renewal</h2>
+<p>The subscription renews automatically every month, on the same date, until it is cancelled.</p>
+<h2>4. Cancellation</h2>
+<p>Cancelling takes 3 clicks on the Subscription page (Subscription ▸ Cancel ▸ Confirm), free of charge. It takes effect at the end of the paid month; an email confirms it. The account then returns to the Free plan.</p>
+<h2>5. Changing plans</h2>
+<p>A higher plan applies immediately: the difference is paid pro rata for the remaining days. A lower plan applies at the start of the following month.</p>
+<h2>6. Packs</h2>
+<p>A pack adds 5 videos to the plan's quota, without watermark. They are valid for 12 months from purchase.</p>
+<h2>7. Promo codes</h2>
+<p>Before paying, customers see the reduced price, how long it lasts and the normal price that applies afterwards. Only one code can be used at a time.</p>
+<h2>8. Failed payment</h2>
+<p>If a payment fails, new attempts are made for 7 days and the customer is invited to update their card. After that, the subscription stops and the account returns to the Free plan.</p>
+<h2>9. Right of withdrawal</h2>
+<p>Customers have 14 days from purchase to change their mind, by writing to <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a> (a simple statement is enough; template below). As the service is provided immediately at their request, customers acknowledge, by ticking the box before payment, that they lose this right as soon as their first video has been made (article L221-28 of the French Consumer Code). Refunds are made within 14 days, using the same payment method.</p>
+<p class="card small">Withdrawal template: "To {{ v('legal_editor', "publisher") }}, {{ v('legal_address', "address") }}, {{ info.contact_email }}: I hereby give notice that I withdraw from the contract for [plan or pack], ordered on [date], customer number [SG-…], name [name], date [date]."</p>
+<h2>10. Warranty</h2>
+<p>Customers benefit from the legal guarantee of conformity for digital content and services (articles L224-25-12 and following of the French Consumer Code).</p>
+<h2>11. Price increases</h2>
+<p>Any price increase is announced by email 30 days before it applies; customers may cancel before that date.</p>
+<h2>12. Complaints and disputes</h2>
+<p>Complaints are sent in writing to <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>. Failing an agreement, customers may refer the matter free of charge to the consumer mediator: {{ v('legal_mediator_name', "mediator name") }}, {% if info.legal_mediator_url %}<a href="{{ info.legal_mediator_url }}" rel="noopener">{{ info.legal_mediator_url }}</a>{% else %}<span class="placeholder">[mediator website]</span>{% endif %}. French law applies.</p>
+{% endblock %}

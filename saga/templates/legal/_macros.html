@@ -1,0 +1,1 @@
+{% macro v(key, placeholder) -%}{% if info[key] %}{{ info[key] }}{% else %}<span class="placeholder">[{{ placeholder }}]</span>{% endif %}{%- endmacro %}

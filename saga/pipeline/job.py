@@ -1,0 +1,252 @@
+"""Fabrication complète d'un épisode : script, images, voix, montage.
+
+Lancée par le worker (file Redis) ou dans un fil du serveur en local. Une idée
+refusée ou une fabrication en échec rend la vidéo au quota du client.
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import logging
+import shutil
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import settings_store as cfg
+from ..db import new_session, utcnow
+from ..i18n import translate
+from ..models import Episode, ModerationEvent, Story, User
+from ..plans import DEFAULT_VOICE, GENRE_NAMES, TIERS, Tier, scene_count
+from ..services import account, stories
+from . import costs, images, render, voice, writer
+from .providers import providers
+
+log = logging.getLogger("saga.job")
+
+WORKERS = 4
+REFUSAL_FALLBACK = ("Cette idée ne peut pas devenir une vidéo : elle ne respecte pas nos règles "
+                    "de contenu. Essaie avec des personnages adultes inventés ou un monde original.")
+DEFAULT_LABELS = {"ai_generated": "AI-generated", "to_be_continued": "To be continued…",
+                  "made_with": "Made with SagaStory"}
+GENRE_EN = {"mystere": "mysterious", "horreur": "eerie", "romance": "romantic"}
+
+
+def _save(db: Session, ep: Episode, status: str | None = None, progress: float | None = None) -> None:
+    if status:
+        ep.status = status
+    if progress is not None:
+        ep.progress = max(ep.progress or 0, min(99, int(progress)))
+    db.commit()
+
+
+def fit_scenes(scenes: list[writer.Scene], n: int) -> list[writer.Scene]:
+    """Si l'IA a écrit trop de scènes, on les regroupe : tout le texte est gardé."""
+    if len(scenes) <= n:
+        return scenes
+    out = []
+    size = len(scenes) / n
+    for k in range(n):
+        group = scenes[round(k * size):round((k + 1) * size)]
+        if group:
+            out.append(writer.Scene(" ".join(s.narration for s in group), group[0].image_prompt))
+    return out
+
+
+def _image(provider: str, genre: str, index: int, prompt: str, characters: str, tier: Tier,
+           out: Path) -> float:
+    for attempt in (1, 2):
+        try:
+            return images.generate(provider, genre=genre, index=index, scene_prompt=prompt,
+                                   characters=characters, tier=tier, out=out)
+        except images.ImageError as exc:
+            if str(exc) == "safety":
+                break
+            if not exc.retryable or attempt == 2:
+                raise
+            time.sleep(3)
+    # Image bloquée par le filtre du fournisseur : un plan d'ambiance sans personnage.
+    calm = f"{GENRE_EN.get(genre, 'mysterious')} establishing shot of the place, empty of people, evocative light"
+    return images.generate(provider, genre=genre, index=index, scene_prompt=calm, characters="",
+                           tier=tier, out=out)
+
+
+def _voice(provider: str, text: str, voice_name: str, genre: str, tier: Tier, out: Path) -> float:
+    for attempt in (1, 2):
+        try:
+            return voice.generate(provider, text=text, voice=voice_name, genre=genre, tier=tier, out=out)
+        except voice.VoiceError as exc:
+            if not exc.retryable or attempt == 2:
+                raise
+            time.sleep(3)
+    return 0.0
+
+
+def _previous(story: Story, ep: Episode) -> Episode | None:
+    done = [e for e in story.episodes if e.number < ep.number and e.status == "done"]
+    return done[-1] if done else None
+
+
+def _exists(db: Session, episode_id: int) -> bool:
+    return db.scalar(select(Episode.id).where(Episode.id == episode_id)) is not None
+
+
+def run_episode(episode_id: int) -> None:
+    db = new_session()
+    try:
+        ep = db.get(Episode, episode_id)
+        if ep is None or ep.status != "queued":
+            return
+        _make(db, ep)
+    except Exception as exc:  # noqa: BLE001 - toute erreur rend la vidéo au quota
+        log.exception("épisode %s en échec", episode_id)
+        db.rollback()
+        ep = db.get(Episode, episode_id)
+        if ep is not None and ep.status not in ("done", "refused"):
+            ep.status = "failed"
+            ep.error = (str(exc) or exc.__class__.__name__)[:1000]
+            ep.finished_at = utcnow()
+            account.refund(db, ep)
+            db.commit()
+    finally:
+        shutil.rmtree(stories.work_dir(episode_id), ignore_errors=True)
+        db.close()
+
+
+def _make(db: Session, ep: Episode) -> None:
+    story = ep.story
+    user = db.get(User, ep.user_id)
+    tier = TIERS[ep.tier]
+    prov = providers(db)
+    work = stories.work_dir(ep.id)
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    ep.started_at = utcnow()
+    _save(db, ep, "writing", 5)
+    spent = 0
+
+    # 1. Script, modération et suites
+    if prov["text"] == "demo":
+        script = writer.write_demo(idea=ep.prompt, language=story.language, tier=tier,
+                                   episode_no=ep.number, genre=story.genre)
+    else:
+        prev = _previous(story, ep)
+        request = writer.build_request(
+            idea=ep.prompt, genre=story.genre, language=story.language, ui_language=user.lang,
+            tier=tier, episode_no=ep.number, summary=story.summary, characters=story.visual_bible,
+            previous_title=prev.title if prev else "", story_title=story.title)
+        script = writer.write_with_claude(request, cfg.get("anthropic_api_key", db),
+                                          translate(user.lang, REFUSAL_FALLBACK))
+    if script.cost_usd:
+        spent += costs.record(db, provider="anthropic", kind="text", usd=script.cost_usd,
+                              detail=script.model, user_id=user.id, episode_id=ep.id)
+    if not script.accepted:
+        ep.status = "refused"
+        ep.refusal_reason = script.refusal_reason or translate(user.lang, REFUSAL_FALLBACK)
+        ep.progress = 100
+        ep.finished_at = utcnow()
+        ep.cost_micros = spent
+        db.add(ModerationEvent(user_id=user.id, idea=ep.prompt[:2000], reason=ep.refusal_reason))
+        account.refund(db, ep)
+        db.commit()
+        costs.check_spend_alert(db)
+        return
+    scenes = fit_scenes(script.scenes, scene_count(tier))
+    ep.script_json = json.dumps(dataclasses.asdict(script), ensure_ascii=False)
+    ep.title = script.episode_title[:200]
+    ep.cost_micros = spent
+    _save(db, ep, "images", 12)
+
+    # 2. Images (plusieurs en parallèle)
+    img_paths = [work / f"scene_{i:03d}.jpg" for i in range(len(scenes))]
+    failed: dict[int, images.ImageError] = {}
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = {pool.submit(_image, prov["image"], story.genre, i, sc.image_prompt,
+                               script.characters, tier, img_paths[i]): i for i, sc in enumerate(scenes)}
+        for count, fut in enumerate(as_completed(futures), 1):
+            i = futures[fut]
+            try:
+                usd = fut.result()
+                if usd:
+                    spent += costs.record(db, provider=prov["image"], kind="image", usd=usd,
+                                          detail=f"{tier.key} #{i + 1}", user_id=user.id, episode_id=ep.id)
+            except images.ImageError as exc:
+                failed[i] = exc
+            ep.cost_micros = spent
+            _save(db, ep, progress=12 + 48 * count / len(scenes))
+    if failed:
+        hard = [e for e in failed.values() if str(e) != "safety"]
+        if hard or len(failed) == len(scenes):
+            raise hard[0] if hard else images.ImageError("Toutes les images ont été bloquées.")
+        ok = [i for i in range(len(scenes)) if i not in failed]
+        for i in failed:  # on reprend l'image réussie la plus proche
+            nearest = min(ok, key=lambda k: abs(k - i))
+            shutil.copyfile(img_paths[nearest], img_paths[i])
+
+    # 3. Voix off
+    _save(db, ep, "voice", 60)
+    voice_name = story.voice or DEFAULT_VOICE.get(story.genre, "onyx")
+    audio_paths = [work / f"voice_{i:03d}.mp3" for i in range(len(scenes))]
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = {pool.submit(_voice, prov["voice"], sc.narration, voice_name, story.genre, tier,
+                               audio_paths[i]): i for i, sc in enumerate(scenes)}
+        for count, fut in enumerate(as_completed(futures), 1):
+            usd = fut.result()
+            if usd:
+                spent += costs.record(db, provider=prov["voice"], kind="voice", usd=usd,
+                                      detail=f"{tier.key} #{futures[fut] + 1}", user_id=user.id,
+                                      episode_id=ep.id)
+            ep.cost_micros = spent
+            _save(db, ep, progress=60 + 15 * count / len(scenes))
+
+    # 4. Montage
+    _save(db, ep, "rendering", 76)
+    labels = {k: (script.labels.get(k) or v) for k, v in DEFAULT_LABELS.items()}
+    title = script.story_title or story.title or "SagaStory"
+    genre_label = GENRE_NAMES["en"].get(story.genre, story.genre)
+    metadata = {
+        "title": f"{title} – {script.episode_title}"[:200],
+        "artist": "SagaStory",
+        "genre": genre_label,
+        "comment": "AI-generated: story, images and voice were generated by artificial intelligence (SagaStory).",
+        "description": "AI-generated content",
+        "ai_generated": "true",
+        "generator": "SagaStory",
+    }
+    final, thumb = work / "final.mp4", work / "thumb.jpg"
+    result = render.render(
+        scenes=[render.RenderScene(img_paths[i], audio_paths[i], sc.narration) for i, sc in enumerate(scenes)],
+        tier=tier, genre=story.genre, language=story.language, labels=labels, watermark=ep.watermark,
+        story_title=title, episode_title=script.episode_title, episode_no=ep.number, work=work,
+        out=final, thumb=thumb, metadata=metadata,
+        on_progress=lambda f: _save(db, ep, progress=76 + 22 * f))
+
+    # 5. Rangement : l'épisode a pu être effacé pendant la fabrication
+    db.commit()
+    if not _exists(db, ep.id):
+        return
+    dest = stories.episode_dir(ep)
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(final), dest / "video.mp4")
+    shutil.move(str(thumb), dest / "thumb.jpg")
+    root = stories.media_root()
+    ep.video_path = str((dest / "video.mp4").relative_to(root))
+    ep.thumb_path = str((dest / "thumb.jpg").relative_to(root))
+    ep.duration_s = round(result.duration, 2)
+    ep.size_bytes = result.size
+    ep.sequels_json = json.dumps(script.sequels, ensure_ascii=False)
+    ep.cost_micros = spent
+    ep.status = "done"
+    ep.progress = 100
+    ep.finished_at = utcnow()
+    ep.expires_at = stories.expiry_for(user, ep)
+    if ep.number == 1 or not story.title:
+        story.title = title[:200]
+    story.summary = script.summary or story.summary
+    story.visual_bible = script.characters or story.visual_bible
+    story.updated_at = utcnow()
+    db.commit()
+    costs.check_spend_alert(db)

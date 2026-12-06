@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}SagaStory{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ _("Une idée en une phrase devient une série de vidéos TikTok en épisodes : histoire, images, voix et sous-titres faits par l'IA.") }}{% endblock %}">
+  <meta name="theme-color" content="#0d1016">
+  {% block robots %}{% endblock %}
+  <link rel="icon" href="{{ static('img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static('css/site.css') }}">
+  <script src="{{ static('js/app.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip" href="#main">{{ _("Aller au contenu") }}</a>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="logo" href="{{ '/app' if user else '/' ~ lang ~ '/' }}" aria-label="SagaStory">
+        <img src="{{ static('img/logo.svg') }}" alt="" width="28" height="28"><span>Saga<b>Story</b></span>
+      </a>
+      <nav class="nav" aria-label="{{ _('Menu') }}">
+        {% block nav %}
+        {% if user %}
+          <a href="/app"{% if path == '/app' %} aria-current="page"{% endif %}>{{ _("Mes histoires") }}</a>
+          <a href="/app/abonnement"{% if path.startswith('/app/abonnement') %} aria-current="page"{% endif %}>{{ _("Abonnement") }}</a>
+          <a href="/app/compte"{% if path.startswith('/app/compte') %} aria-current="page"{% endif %}>{{ _("Compte") }}</a>
+          {% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}
+          <a class="btn btn-sm" href="/app/nouvelle">{{ _("Nouvelle histoire") }}</a>
+        {% else %}
+          <a href="/{{ lang }}/exemples">{{ _("Exemples") }}</a>
+          <a href="/{{ lang }}/tarifs">{{ _("Tarifs") }}</a>
+          <a href="/{{ lang }}/aide">{{ _("Aide") }}</a>
+          <a href="/{{ lang }}/connexion">{{ _("Connexion") }}</a>
+          <a class="btn btn-sm" href="/{{ lang }}/inscription">{{ _("Essayer gratuitement") }}</a>
+        {% endif %}
+        {% endblock %}
+      </nav>
+    </div>
+  </header>
+  {% if flash %}<div class="wrap"><p class="flash{% if flash_error %} flash-error{% endif %}" role="status">{{ flash }}</p></div>{% endif %}
+  <main id="main">{% block main %}{% endblock %}</main>
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div>
+        <p class="logo logo-sm"><img src="{{ static('img/logo.svg') }}" alt="" width="20" height="20"><span>Saga<b>Story</b></span></p>
+        <p class="muted small">{{ _("Les vidéos SagaStory sont générées par IA et marquées comme telles.") }}</p>
+      </div>
+      <nav class="foot-links" aria-label="{{ _('Informations') }}">
+        <a href="/{{ lang }}/aide">{{ _("Aide") }}</a>
+        <a href="/{{ lang }}/contact">{{ _("Contact") }}</a>
+        <a href="/{{ lang }}/contact?kind=report">{{ _("Signaler un contenu") }}</a>
+        <a href="/{{ lang }}/partenaires">{{ _("Partenaires") }}</a>
+        <a href="/{{ lang }}/mentions-legales">{{ _("Mentions légales") }}</a>
+        <a href="/{{ lang }}/cgu">{{ _("CGU") }}</a>
+        <a href="/{{ lang }}/cgv">{{ _("CGV") }}</a>
+        <a href="/{{ lang }}/confidentialite">{{ _("Confidentialité") }}</a>
+        <a href="/{{ lang }}/cookies">{{ _("Cookies") }}</a>
+      </nav>
+      <p class="langs">
+        {% for code, name in ui_langs.items() %}
+          {% if code == lang %}<strong>{{ name }}</strong>{% else %}<a href="{{ lang_path(code) }}" hreflang="{{ code }}" lang="{{ code }}">{{ name }}</a>{% endif %}
+        {% endfor %}
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

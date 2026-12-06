@@ -1,0 +1,46 @@
+{% extends "admin/base_admin.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}Modération · Admin{% endblock %}
+{% block admin %}
+<h1>Modération</h1>
+<nav class="tabs">
+  <a href="?tab=refus"{% if tab == 'refus' %} aria-current="page"{% endif %}>Idées refusées</a>
+  <a href="?tab=signalements"{% if tab == 'signalements' %} aria-current="page"{% endif %}>Signalements</a>
+  <a href="?tab=messages"{% if tab == 'messages' %} aria-current="page"{% endif %}>Messages et RGPD</a>
+</nav>
+{% if tab == 'refus' %}
+  <p class="muted small">Idées refusées par l'IA, gardées 90 jours pour vérifier que la modération est juste.</p>
+  <table class="table">
+    <thead><tr><th>Date</th><th>Client</th><th>Idée</th><th>Raison donnée</th><th></th></tr></thead>
+    <tbody>
+    {% for ev, u in refused %}
+      <tr class="{{ 'muted' if ev.reviewed else '' }}"><td>{{ date(ev.created_at, True) }}</td>
+        <td>{% if u %}<a href="/admin/clients/{{ u.id }}"><code>{{ u.customer_no }}</code></a>{% else %}—{% endif %}</td>
+        <td class="clip">{{ ev.idea }}</td><td class="clip">{{ ev.reason }}</td>
+        <td>{% if not ev.reviewed %}<form method="post" action="/admin/moderation/refus/{{ ev.id }}" class="form inline">{{ m.csrf_field() }}<input type="text" name="note" placeholder="Note (facultatif)"><button class="btn btn-sm btn-ghost">Vu</button></form>{% else %}{{ ev.admin_note }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Rien à vérifier.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  {% for msg in msgs %}
+    <article class="card{% if msg.status == 'closed' %} muted{% endif %}">
+      <p><strong>{{ {'report': 'Signalement', 'question': 'Question', 'gdpr': 'Demande RGPD'}[msg.kind] }} n°{{ msg.id }}</strong> · {{ date(msg.created_at, True) }} · {{ msg.email }}
+        {% if msg.kind == 'gdpr' and msg.status == 'open' %}<span class="badge badge-failed">réponse avant le {{ date(due(msg)) }}</span>{% endif %}</p>
+      {% if msg.reference %}<p>Contenu : <code>{{ msg.reference }}</code></p>{% endif %}
+      <p class="pre">{{ msg.message }}</p>
+      {% if msg.status == 'open' %}
+        <form method="post" action="/admin/moderation/messages/{{ msg.id }}" class="form">
+          {{ m.csrf_field() }}
+          <label>{{ 'Décision (envoyée à la personne qui signale)' if msg.kind == 'report' else 'Note de traitement (réponds aussi par e-mail depuis la boîte contact)' }}<textarea name="decision" rows="3"></textarea></label>
+          {% if msg.kind == 'report' %}<label class="check"><input type="checkbox" name="notify" value="1" checked> Envoyer la décision par e-mail</label>{% endif %}
+          <button class="btn btn-sm" type="submit">Marquer comme traité</button>
+        </form>
+        {% if msg.kind == 'report' %}<p class="hint">Pour retirer une vidéo signalée : ouvre la fiche du client concerné (Clients), regarde la vidéo, puis supprime-la avec une raison.</p>{% endif %}
+        {% if msg.kind == 'gdpr' %}<p class="hint">Vérifie l'identité avec ce que nous savons déjà (numéro client, factures, titres des histoires). Pièce d'identité seulement en cas de doute, à effacer après vérification. Suppression : Clients ▸ fiche ▸ Supprimer ce compte.</p>{% endif %}
+      {% else %}
+        <p class="small">Traité le {{ date(msg.decided_at, True) }} : {{ msg.decision }}</p>
+      {% endif %}
+    </article>
+  {% else %}<p class="muted">Aucun message.</p>{% endfor %}
+{% endif %}
+{% endblock %}

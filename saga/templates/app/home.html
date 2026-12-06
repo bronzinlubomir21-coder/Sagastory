@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Mes histoires") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap pad">
+  <div class="head-row">
+    <h1>{{ _("Mes histoires") }}</h1>
+    <a class="btn" href="/app/nouvelle">{{ _("Nouvelle histoire") }}</a>
+  </div>
+  {% if not user.email_verified_at %}
+    <div class="notice notice-warn">
+      <p>{{ _("Confirme ton adresse e-mail pour créer ta première vidéo : le lien est dans ta boîte de réception.") }}</p>
+      <form method="post" action="/verifier/renvoyer">{{ m.csrf_field() }}<button class="link" type="submit">{{ _("Renvoyer l'e-mail") }}</button></form>
+    </div>
+  {% endif %}
+  {% if not ready %}<p class="notice">{{ _("Le service ouvre très bientôt : la fabrication des vidéos n'est pas encore activée.") }}</p>{% endif %}
+  {% if user.past_due_since %}<p class="notice notice-error">{{ _("Ton dernier paiement a échoué. Mets à jour ta carte dans Abonnement pour garder ton forfait.") }} <a href="/app/abonnement/portail">{{ _("Mettre à jour") }}</a></p>{% endif %}
+  {% if partner %}<p class="notice">{{ _("Partenaire : ton forfait {plan} est offert jusqu'au {date}.", plan=plan_name(partner.plan), date=date(partner.free_until)) }}</p>{% endif %}
+  {% if q.full %}<p class="notice notice-warn">{{ _("Ton espace est plein. Pour une nouvelle vidéo, supprime d'abord une ancienne (télécharge-la avant).") }} <a href="/app/espace-plein">{{ _("Libérer de la place") }}</a></p>{% endif %}
+  {% include "app/_quota.html" %}
+
+  {% if not stories %}
+    <div class="empty">
+      <h2>{{ _("Ta première histoire t'attend") }}</h2>
+      <p class="muted">{{ _("Une phrase suffit pour lancer une série.") }}</p>
+      <a class="btn btn-lg" href="/app/nouvelle">{{ _("Créer ma première histoire") }}</a>
+    </div>
+  {% endif %}
+  {% for story in stories %}
+    <article class="story">
+      <header class="story-head">
+        <h2>{{ story.title or _("Histoire sans titre") }}</h2>
+        <p class="muted small">{{ genre_name(story.genre) }} · {{ story.language|upper }} · {{ _("{n} épisode(s)", n=story.episodes|length) }}</p>
+      </header>
+      {% if story.summary %}<p class="summary">{{ story.summary }}</p>{% endif %}
+      <ul class="episodes">
+        {% for ep in story.episodes %}
+          <li><a class="ep ep-{{ ep.status }}" href="/app/episode/{{ ep.id }}">
+            {% if ep.status == 'done' and ep.thumb_path %}<img src="/app/miniature/{{ ep.id }}.jpg" alt="" loading="lazy" width="72" height="128">{% else %}<span class="ep-ph"></span>{% endif %}
+            <span class="ep-n">#{{ ep.number }}</span>
+            <span class="ep-t">{{ ep.title or _("Épisode {n}", n=ep.number) }}</span>
+            <span class="badge badge-{{ ep.status }}">{% if ep.in_progress %}{{ _("En cours") }}{% elif ep.status == 'done' %}{{ _("Prête") }}{% elif ep.status == 'refused' %}{{ _("Refusée") }}{% else %}{{ _("Échec") }}{% endif %}</span>
+            {% if ep.expires_at and ep.status == 'done' %}<span class="ep-exp small">{{ _("Effacée le {date}", date=date(ep.expires_at)) }}</span>{% endif %}
+          </a></li>
+        {% endfor %}
+      </ul>
+      <details class="danger-zone">
+        <summary>{{ _("Supprimer cette histoire") }}</summary>
+        <form method="post" action="/app/histoire/{{ story.id }}/supprimer" class="form">
+          {{ m.csrf_field() }}
+          <label class="check"><input type="checkbox" name="confirm" value="1"> {{ _("J'ai téléchargé mes vidéos") }}</label>
+          <button class="btn btn-danger btn-sm" type="submit">{{ _("Supprimer l'histoire et ses vidéos") }}</button>
+        </form>
+      </details>
+    </article>
+  {% endfor %}
+</section>
+{% endblock %}

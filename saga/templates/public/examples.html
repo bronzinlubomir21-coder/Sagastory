@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Exemples") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap pad">
+  <h1>{{ _("Exemples") }}</h1>
+  <p class="lead">{{ _("Des épisodes fabriqués par SagaStory, à partir d'une seule phrase.") }}</p>
+  {% if examples %}
+  <div class="examples">
+    {% for ep in examples %}
+      <figure class="example"><video src="/exemple/{{ ep.id }}.mp4" poster="/exemple/{{ ep.id }}.jpg" controls playsinline preload="none"></video>
+        <figcaption>{{ ep.story.title }} · #{{ ep.number }}</figcaption></figure>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p class="notice">{{ _("Les premiers exemples arrivent très bientôt.") }}</p>
+  {% endif %}
+  <p class="center pad"><a class="btn btn-lg" href="{{ '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' }}">{{ _("Créer ma première histoire") }}</a></p>
+</section>
+{% endblock %}

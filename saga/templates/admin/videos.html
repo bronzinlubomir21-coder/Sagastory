@@ -1,0 +1,30 @@
+{% extends "admin/base_admin.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}Vidéos sans limite · Admin{% endblock %}
+{% block admin %}
+<h1>Vidéos sans limite</h1>
+<p class="muted">Pas de quota, pas de limite d'espace, pas de filigrane, toutes les qualités. La modération s'applique quand même.</p>
+{% if 'demo' in prov.values() %}<p class="notice notice-warn">Mode démonstration pour : {% for k, v in prov.items() if v == 'demo' %}{{ k }} {% endfor %}— ajoute les clés dans Réglages pour de vraies vidéos.</p>{% endif %}
+<form method="post" class="form card">
+  {{ m.csrf_field() }}
+  <label>Idée<textarea name="idea" rows="3" maxlength="500" required></textarea></label>
+  <div class="row">
+    <label>Genre<select name="genre">{% for g in genres %}<option value="{{ g }}">{{ genre_name(g) }}</option>{% endfor %}</select></label>
+    <label>Langue<select name="language">{% for code, name in languages.items() %}<option value="{{ code }}"{% if code == 'fr' %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label>Voix<select name="voice"><option value="">Selon le genre</option>{% for v in voices %}<option value="{{ v }}">{{ v|capitalize }}</option>{% endfor %}</select></label>
+    <label>Qualité<select name="tier">{% for key, t in tiers.items() %}<option value="{{ key }}"{% if key == 'premium' %} selected{% endif %}>{{ key }} · {{ t.width }}×{{ t.height }} · {{ t.max_seconds }} s</option>{% endfor %}</select></label>
+  </div>
+  <button class="btn" type="submit">Fabriquer</button>
+</form>
+<h2>Mes vidéos</h2>
+<table class="table">
+  <thead><tr><th>Histoire</th><th>Statut</th><th>Qualité</th><th>Coût IA</th><th>Exemple public</th><th></th></tr></thead>
+  <tbody>
+  {% for ep in episodes %}
+    <tr><td><a href="/app/episode/{{ ep.id }}">{{ ep.story.title or ep.prompt[:60] }} #{{ ep.number }}</a></td><td>{{ ep.status }}</td><td>{{ ep.tier }}</td><td>{{ micros(ep.cost_micros) }}</td>
+      <td>{% if ep.status == 'done' %}<form method="post" action="/admin/videos/{{ ep.id }}/exemple">{{ m.csrf_field() }}<button class="btn btn-sm {{ '' if ep.is_example else 'btn-ghost' }}">{{ 'Publié — retirer' if ep.is_example else 'Publier' }}</button></form>{% endif %}</td>
+      <td>{% if not ep.in_progress %}<form method="post" action="/admin/videos/{{ ep.id }}/supprimer" data-confirm="Supprimer cette vidéo ?">{{ m.csrf_field() }}<input type="hidden" name="back" value="/admin/videos"><button class="link-danger">Supprimer</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Aucune vidéo.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

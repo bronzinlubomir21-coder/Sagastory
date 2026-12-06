@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block main %}
+<article class="wrap narrow pad legal">
+  {% block legal %}{% endblock %}
+  <p class="muted small pad-top">{% if lang == 'fr' %}Dernière mise à jour : 6 décembre 2026.{% else %}Last updated: December 6, 2026. This translation is provided for convenience; the French version prevails.{% endif %}</p>
+</article>
+{% endblock %}

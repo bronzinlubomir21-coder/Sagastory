@@ -1,0 +1,37 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Confidentialité · SagaStory{% endblock %}
+{% block legal %}
+<h1>Politique de confidentialité</h1>
+<p>SagaStory ne collecte que ce qu'il faut pour fabriquer tes vidéos, ne revend rien et n'utilise que des cookies indispensables. Le responsable du traitement est {{ v('legal_editor', "éditeur") }}, joignable à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>.</p>
+<h2>Les données et leur durée de conservation</h2>
+<table class="table">
+  <thead><tr><th>Données</th><th>Pour quoi faire</th><th>Conservation</th></tr></thead>
+  <tbody>
+    <tr><td>E-mail, mot de passe (haché), langue, numéro client</td><td>Gérer le compte</td><td>Jusqu'à la suppression du compte, ou 2 ans sans connexion, après un e-mail de prévenance</td></tr>
+    <tr><td>Idées, scripts, mini-résumés, vidéos</td><td>Fabriquer les vidéos et leurs suites</td><td>Gratuit : 7 jours ; payant : pendant l'abonnement puis 30 jours</td></tr>
+    <tr><td>Forfait, paiements, factures</td><td>Facturer, comme la loi l'impose</td><td>10 ans</td></tr>
+    <tr><td>Carte bancaire</td><td>Payer</td><td>Gérée par Stripe seul, jamais vue par SagaStory</td></tr>
+    <tr><td>Empreinte de l'adresse IP, journaux</td><td>Sécurité et lutte contre les abus</td><td>12 mois</td></tr>
+    <tr><td>Idées refusées par la modération</td><td>Vérifier que la modération est juste</td><td>90 jours</td></tr>
+    <tr><td>Numéro client, code promo personnel</td><td>Programme partenaires</td><td>Durée du partenariat, puis 3 ans</td></tr>
+    <tr><td>Messages et signalements</td><td>Répondre et modérer</td><td>3 ans</td></tr>
+  </tbody>
+</table>
+<h2>Bases légales</h2>
+<p>Le contrat, pour le compte, les vidéos et le programme partenaires ; l'obligation légale, pour les factures ; l'intérêt légitime, pour la sécurité, la modération et les réponses aux messages.</p>
+<h2>Destinataires</h2>
+<p>Fournisseurs d'intelligence artificielle pour le texte, l'image et la voix ({{ info.legal_ai_providers }}) ; Stripe pour le paiement ; {{ v('legal_host', "hébergeur") }} pour l'hébergement ; {{ info.legal_email_provider }}. Ces prestataires agissent pour le compte de SagaStory. Les fournisseurs situés hors de l'Union européenne sont encadrés par les garanties prévues par le RGPD (clauses contractuelles types ou décision d'adéquation) et n'entraînent pas leurs modèles d'IA avec ces données. Aucune donnée n'est revendue.</p>
+<h2>Tes droits</h2>
+<p>Tu peux demander l'accès à tes données, leur correction, leur effacement, leur portabilité, la limitation de leur usage, t'y opposer, et donner des directives pour après ton décès.</p>
+<ul>
+  <li>Depuis ton compte : <strong>Compte ▸ Télécharger mes données</strong> et <strong>Compte ▸ Supprimer mon compte</strong> (effacement immédiat).</li>
+  <li>Sans accès à ton compte : <a href="/fr/suppression-compte">page de suppression</a>, ou <a href="/fr/contact?kind=gdpr">demande RGPD</a> par le formulaire de contact, ou à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>.</li>
+</ul>
+<p>Nous répondons dans un délai d'un mois. Pour vérifier que la demande vient bien de toi, nous utilisons d'abord ce que nous savons déjà (adresse e-mail du compte, numéro client, factures). Une pièce d'identité n'est demandée qu'en cas de doute raisonnable ; elle sert uniquement à cette vérification et est effacée dès la demande traitée.</p>
+<p>Tu peux aussi adresser une réclamation à la CNIL (<a href="https://www.cnil.fr" rel="noopener">cnil.fr</a>).</p>
+<h2>Sécurité</h2>
+<p>Connexion chiffrée (HTTPS), mots de passe hachés, clés des fournisseurs chiffrées, double vérification pour l'administrateur, accès aux données réservé à l'administrateur et noté dans un journal.</p>
+<h2>Cookies</h2>
+<p>Voir la page <a href="/fr/cookies">Cookies</a> : seulement des cookies indispensables, donc aucun bandeau.</p>
+{% endblock %}

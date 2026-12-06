@@ -1,0 +1,384 @@
+"""Espace client : mes histoires, nouvelle histoire, épisodes, suites, compte."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import emails, ratelimit
+from .. import settings_store as cfg
+from ..config import get_settings
+from ..db import get_db, utcnow
+from ..i18n import UI_LANGS, translate
+from ..models import Episode, Story, User, UserSession
+from ..pipeline.providers import pipeline_ready
+from ..pipeline.queue import enqueue_episode
+from ..plans import DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICES
+from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
+from ..services import account, billing, deletion, stories, tokens
+from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
+from .auth import EMAIL_RE, PASSWORD_ERRORS
+
+router = APIRouter(prefix="/app", dependencies=[Depends(csrf_guard)])
+
+MAX_IN_PROGRESS = 2
+STATUS_LABELS = {
+    "queued": "En attente…",
+    "writing": "Écriture de l'histoire…",
+    "images": "Création des images…",
+    "voice": "Enregistrement de la voix…",
+    "rendering": "Montage de la vidéo…",
+    "done": "Ta vidéo est prête !",
+    "failed": "La fabrication a échoué.",
+    "refused": "Cette idée ne peut pas devenir une vidéo.",
+}
+
+
+def enabled_genres(db: Session) -> list[str]:
+    wanted = [g.strip() for g in cfg.get("enabled_genres", db).split(",")]
+    return [g for g in GENRES if g in wanted] or ["mystere"]
+
+
+def own_episode(db: Session, user: User, episode_id: int) -> Episode:
+    ep = db.get(Episode, episode_id)
+    if ep is None or ep.user_id != user.id:
+        raise HTTPException(status_code=404)
+    return ep
+
+
+def quota_view(db: Session, user: User) -> dict:
+    plan = account.effective_plan(user)
+    stored = account.stored_episodes(db, user)
+    return {
+        "plan": plan,
+        "remaining": account.remaining_plan_videos(db, user),
+        "packs": account.pack_credits(db, user),
+        "stored": len(stored),
+        "limit": plan.stored_videos,
+        "full": account.storage_full(db, user),
+        "period_end": user.sub_period_end if user.sub_plan else None,
+    }
+
+
+def can_start(db: Session, user: User) -> str | None:
+    """Raison qui empêche de lancer une vidéo, ou None."""
+    if not user.email_verified_at:
+        return "Confirme d'abord ton adresse e-mail : le lien est dans ta boîte de réception."
+    if not user.is_admin and not pipeline_ready(db):
+        return "Le service ouvre très bientôt : la fabrication des vidéos n'est pas encore activée."
+    busy = db.scalar(select(func.count(Episode.id)).where(
+        Episode.user_id == user.id, Episode.status.in_(("queued", "writing", "images", "voice", "rendering"))))
+    if not user.is_admin and busy >= MAX_IN_PROGRESS:
+        return "Une vidéo est déjà en fabrication : attends qu'elle soit prête."
+    if not ratelimit.hit(f"create:{user.id}", 30, 3600):
+        return "Trop de demandes en peu de temps. Attends quelques minutes."
+    return None
+
+
+def launch(db: Session, user: User, story: Story, prompt: str, reservation: account.Reservation) -> Episode:
+    ep = stories.create_episode(db, user, story, prompt, reservation)
+    db.commit()
+    enqueue_episode(ep.id, priority=account.effective_plan(user).priority)
+    return ep
+
+
+# --- Mes histoires -----------------------------------------------------------------
+
+@router.get("")
+def home(request: Request, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    rows = db.scalars(select(Story).where(Story.user_id == user.id).order_by(Story.updated_at.desc())).all()
+    partner = billing.active_partner(db, user)
+    return render(request, "app/home.html", stories=[s for s in rows if s.episodes], q=quota_view(db, user),
+                  partner=partner, ready=user.is_admin or pipeline_ready(db))
+
+
+# --- Nouvelle histoire -------------------------------------------------------------
+
+def _new_form(request: Request, db: Session, user: User, error: str | None = None, status: int = 200, **values):
+    plan = account.effective_plan(user)
+    return render(request, "app/new.html", status_code=status, error=error, q=quota_view(db, user),
+                  genres=enabled_genres(db), languages=STORY_LANGUAGES, voices=VOICES,
+                  voice_choice=plan.voice_choice, tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
+                  idea=values.get("idea", ""), genre=values.get("genre", ""),
+                  language=values.get("language", user.lang), voice=values.get("voice", ""))
+
+
+def can_start_preview(db: Session, user: User) -> str | None:
+    if not user.email_verified_at:
+        return "Confirme d'abord ton adresse e-mail : le lien est dans ta boîte de réception."
+    if not user.is_admin and not pipeline_ready(db):
+        return "Le service ouvre très bientôt : la fabrication des vidéos n'est pas encore activée."
+    return None
+
+
+@router.get("/nouvelle")
+def new_story_form(request: Request, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    return _new_form(request, db, user)
+
+
+@router.post("/nouvelle")
+def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), language: str = Form(""),
+              voice: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
+    idea = " ".join(idea.split())
+    values = {"idea": idea, "genre": genre, "language": language, "voice": voice}
+    plan = account.effective_plan(user)
+    genres = enabled_genres(db)
+    if genre not in genres:
+        genre = genres[0]
+    if language not in STORY_LANGUAGES:
+        language = user.lang
+    if not plan.voice_choice or voice not in VOICES:
+        voice = ""
+    if len(idea) < 5:
+        return _new_form(request, db, user, "Décris ton idée en une phrase (au moins 5 caractères).", 400, **values)
+    if len(idea) > 500:
+        return _new_form(request, db, user, "Ton idée est trop longue : 500 caractères au plus.", 400, **values)
+    reason = can_start(db, user)
+    if reason:
+        return _new_form(request, db, user, reason, 400, **values)
+    if account.storage_full(db, user):
+        return redirect("/app/espace-plein")
+    reservation = account.reserve(db, user)
+    if reservation is None:
+        return _new_form(request, db, user, "Tu as utilisé toutes tes vidéos de ce mois-ci. Prends un pack "
+                                            "ou un forfait plus grand dans « Abonnement ».", 402, **values)
+    story = stories.new_story(db, user, genre, language, voice or DEFAULT_VOICE.get(genre, "onyx"))
+    ep = launch(db, user, story, idea, reservation)
+    return redirect(f"/app/episode/{ep.id}")
+
+
+# --- Épisode : suivi, lecture, suites ------------------------------------------------
+
+@router.get("/episode/{episode_id}")
+def episode_page(request: Request, episode_id: int, db: Session = Depends(get_db),
+                 user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    story = ep.story
+    latest_done = max((e.number for e in story.episodes if e.status == "done"), default=0)
+    busy = any(e.in_progress for e in story.episodes)
+    return render(request, "app/episode.html", ep=ep, story=story, sequels=stories.sequels(ep),
+                  can_continue=ep.status == "done" and ep.number == latest_done and not busy,
+                  q=quota_view(db, user), label=STATUS_LABELS.get(ep.status, ""))
+
+
+@router.get("/episode/{episode_id}/etat")
+def episode_state(request: Request, episode_id: int, db: Session = Depends(get_db),
+                  user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    return JSONResponse({"status": ep.status, "progress": ep.progress,
+                         "label": translate(request.state.lang, STATUS_LABELS.get(ep.status, ""))},
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.post("/episode/{episode_id}/suite")
+def continue_story(request: Request, episode_id: int, choice: int = Form(-1), db: Session = Depends(get_db),
+                   user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    options = stories.sequels(ep)
+    story = ep.story
+    latest_done = max((e.number for e in story.episodes if e.status == "done"), default=0)
+    if ep.status != "done" or ep.number != latest_done or not 0 <= choice < len(options):
+        return redirect(f"/app/episode/{ep.id}")
+    if any(e.in_progress for e in story.episodes):
+        return redirect(f"/app/episode/{ep.id}")
+    reason = can_start(db, user)
+    if reason:
+        return render(request, "app/notice.html", status_code=400, title="Pas tout de suite", text=reason,
+                      back=f"/app/episode/{ep.id}")
+    if account.storage_full(db, user):
+        return redirect(f"/app/espace-plein?suite={ep.id}")
+    reservation = account.reserve(db, user)
+    if reservation is None:
+        return render(request, "app/notice.html", status_code=402, title="Plus de vidéos ce mois-ci",
+                      text="Une suite compte pour 1 vidéo. Prends un pack ou un forfait plus grand.",
+                      back="/app/abonnement")
+    chosen = options[choice]
+    new = launch(db, user, story, f"{chosen['title']} — {chosen['pitch']}", reservation)
+    return redirect(f"/app/episode/{new.id}")
+
+
+@router.post("/episode/{episode_id}/reessayer")
+def retry(request: Request, episode_id: int, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    if ep.status != "failed":
+        return redirect(f"/app/episode/{ep.id}")
+    reason = can_start(db, user)
+    if reason:
+        return render(request, "app/notice.html", status_code=400, title="Pas tout de suite", text=reason,
+                      back=f"/app/episode/{ep.id}")
+    story, prompt = ep.story, ep.prompt
+    stories.delete_episode(db, ep, keep_story=True)
+    db.commit()
+    reservation = account.reserve(db, user)
+    if reservation is None:
+        return redirect("/app/abonnement")
+    new = launch(db, user, story, prompt, reservation)
+    return redirect(f"/app/episode/{new.id}")
+
+
+@router.post("/episode/{episode_id}/supprimer")
+def delete_episode(request: Request, episode_id: int, confirm: str | None = Form(None),
+                   next: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    if ep.in_progress:
+        return redirect(f"/app/episode/{ep.id}")
+    if ep.status == "done" and not confirm:
+        return render(request, "app/notice.html", status_code=400, title="Confirme d'abord",
+                      text="Coche la case « J'ai téléchargé ma vidéo » : une vidéo supprimée ne peut pas revenir.",
+                      back=f"/app/episode/{ep.id}")
+    stories.delete_episode(db, ep)
+    db.commit()
+    allowed = next in ("/app/espace-plein", "/app/nouvelle") or re.fullmatch(r"/app/espace-plein\?suite=\d+", next)
+    return redirect(next if allowed else "/app", "video_deleted")
+
+
+@router.post("/histoire/{story_id}/supprimer")
+def delete_story(request: Request, story_id: int, confirm: str | None = Form(None), db: Session = Depends(get_db),
+                 user: User = Depends(require_user)):
+    story = db.get(Story, story_id)
+    if story is None or story.user_id != user.id:
+        raise HTTPException(status_code=404)
+    if any(e.in_progress for e in story.episodes):
+        return redirect("/app")
+    if not confirm:
+        return render(request, "app/notice.html", status_code=400, title="Confirme d'abord",
+                      text="Coche la case « J'ai téléchargé mes vidéos » : une histoire supprimée ne peut pas revenir.",
+                      back="/app")
+    stories.delete_story(db, story)
+    db.commit()
+    return redirect("/app", "story_deleted")
+
+
+@router.get("/espace-plein")
+def storage_full(request: Request, suite: int | None = None, db: Session = Depends(get_db),
+                 user: User = Depends(require_user)):
+    eps = [e for e in account.stored_episodes(db, user) if e.status == "done"]
+    next_url = f"/app/espace-plein?suite={suite}" if suite else "/app/espace-plein"
+    return render(request, "app/storage_full.html", episodes=eps, q=quota_view(db, user), next_url=next_url,
+                  suite=suite)
+
+
+# --- Fichiers vidéo (lecture et téléchargement, avec reprise pour l'iPhone) ----------
+
+def _media(ep: Episode, kind: str) -> Path:
+    rel = ep.video_path if kind == "video" else ep.thumb_path
+    if ep.status != "done" or not rel:
+        raise HTTPException(status_code=404)
+    root = stories.media_root()
+    path = (root / rel).resolve()
+    if root not in path.parents or not path.is_file():
+        raise HTTPException(status_code=404)
+    return path
+
+
+def download_name(ep: Episode) -> str:
+    base = re.sub(r"[^A-Za-z0-9]+", "-", (ep.story.title or "sagastory")).strip("-").lower()[:40] or "sagastory"
+    return f"sagastory-{base}-ep{ep.number}.mp4"
+
+
+@router.get("/video/{episode_id}.mp4")
+def video(episode_id: int, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    return FileResponse(_media(ep, "video"), media_type="video/mp4",
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/video/{episode_id}/telecharger")
+def download(episode_id: int, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    return FileResponse(_media(ep, "video"), media_type="video/mp4", filename=download_name(ep),
+                        headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/miniature/{episode_id}.jpg")
+def thumbnail(episode_id: int, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    ep = own_episode(db, user, episode_id)
+    return FileResponse(_media(ep, "thumb"), media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=86400"})
+
+
+# --- Mon compte ----------------------------------------------------------------------
+
+def _account(request: Request, db: Session, user: User, errors: dict | None = None, status: int = 200):
+    return render(request, "app/account.html", status_code=status, errors=errors or {},
+                  q=quota_view(db, user), plans=PLANS, packs=PACKS)
+
+
+@router.get("/compte")
+def account_page(request: Request, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    return _account(request, db, user)
+
+
+@router.post("/compte/email")
+def change_email(request: Request, email: str = Form(""), password: str = Form(""),
+                 db: Session = Depends(get_db), user: User = Depends(require_user)):
+    email = email.strip().lower()
+    if not verify_password(password, user.password_hash):
+        return _account(request, db, user, {"email": "Mot de passe incorrect."}, 400)
+    if not EMAIL_RE.match(email) or len(email) > 255:
+        return _account(request, db, user, {"email": "Adresse e-mail invalide."}, 400)
+    if not ratelimit.hit(f"email-change:{user.id}", 5, 3600):
+        return redirect("/app/compte", "too_many")
+    if email != user.email and not db.scalar(select(User.id).where(User.email == email)):
+        token = tokens.issue(db, user, "email_change", new_email=email)
+        emails.send_email_change(db, email, user.lang,
+                                 f"{get_settings().base_url.rstrip('/')}/email/confirmer/{token}")
+    return redirect("/app/compte", "email_change_sent")
+
+
+@router.post("/compte/mot-de-passe")
+def change_password(request: Request, current: str = Form(""), password: str = Form(""),
+                    password2: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
+    if not verify_password(current, user.password_hash):
+        return _account(request, db, user, {"password": "Mot de passe actuel incorrect."}, 400)
+    problem = password_problem(password)
+    if problem or password != password2:
+        msg = PASSWORD_ERRORS[problem] if problem else "Les deux mots de passe ne sont pas identiques."
+        return _account(request, db, user, {"password": msg}, 400)
+    user.password_hash = hash_password(password)
+    user.sessions_valid_after = utcnow()
+    for sess in db.scalars(select(UserSession).where(UserSession.user_id == user.id)).all():
+        db.delete(sess)
+    db.commit()
+    resp = redirect("/app/compte", "password_changed")
+    start_session(db, request, resp, user, twofa_ok=user.is_admin)
+    return resp
+
+
+@router.post("/compte/langue")
+def change_language(request: Request, lang: str = Form("fr"), db: Session = Depends(get_db),
+                    user: User = Depends(require_user)):
+    if lang in UI_LANGS:
+        user.lang = lang
+        db.commit()
+    resp = redirect("/app/compte", "lang_changed")
+    resp.set_cookie(LANG_COOKIE, user.lang, max_age=365 * 86400, samesite="lax", secure=cookie_secure())
+    return resp
+
+
+@router.get("/compte/export")
+def export(db: Session = Depends(get_db), user: User = Depends(require_user)):
+    return Response(deletion.export_data(db, user), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="sagastory-{user.customer_no}.json"',
+                             "Cache-Control": "no-store"})
+
+
+@router.post("/compte/supprimer")
+def delete_account(request: Request, password: str = Form(""), confirm: str | None = Form(None),
+                   db: Session = Depends(get_db), user: User = Depends(require_user)):
+    if user.is_admin:
+        return _account(request, db, user, {"delete": "Le compte admin ne se supprime pas ici."}, 400)
+    if not verify_password(password, user.password_hash):
+        return _account(request, db, user, {"delete": "Mot de passe incorrect."}, 400)
+    if not confirm:
+        return _account(request, db, user, {"delete": "Coche la case pour confirmer."}, 400)
+    lang = user.lang
+    deletion.delete_account(db, user, f"{user.customer_no} (depuis son compte)")
+    resp = redirect(f"/{lang}/", "account_deleted")
+    resp.delete_cookie("ss_session")
+    return resp
+

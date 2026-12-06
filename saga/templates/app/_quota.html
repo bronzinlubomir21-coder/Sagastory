@@ -1,0 +1,8 @@
+<div class="quota">
+  <div><span class="muted small">{{ _("Forfait") }}</span><strong>{{ plan_name(q.plan.key) }}</strong></div>
+  <div><span class="muted small">{{ _("Vidéos restantes ce mois-ci") }}</span>
+    <strong>{% if q.remaining is none %}∞{% else %}{{ q.remaining }}{% endif %}{% if q.packs %} + {{ q.packs }} {{ _("en pack") }}{% endif %}</strong></div>
+  <div><span class="muted small">{{ _("Espace utilisé") }}</span>
+    <strong>{{ q.stored }}{% if q.limit is not none %} / {{ q.limit }}{% endif %}</strong>
+    {% if q.limit %}<meter min="0" max="{{ q.limit }}" value="{{ q.stored }}" high="{{ q.limit - 0.5 }}" optimum="0"></meter>{% endif %}</div>
+</div>

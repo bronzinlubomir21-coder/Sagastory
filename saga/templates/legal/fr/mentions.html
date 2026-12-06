@@ -1,0 +1,28 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Mentions légales · SagaStory{% endblock %}
+{% block legal %}
+<h1>Mentions légales</h1>
+<h2>Éditeur du site</h2>
+<p>sagastory.fr est édité par {{ v('legal_editor', "prénom et nom, entrepreneur individuel, ou nom de la société, forme juridique et capital") }}.</p>
+<ul>
+  <li>Adresse : {{ v('legal_address', "adresse du siège ou de domiciliation") }}</li>
+  <li>Immatriculation : {{ v('legal_registration', "SIRET, RNE ou RCS de la ville") }}</li>
+  <li>TVA : {{ v('legal_vat', "numéro de TVA intracommunautaire, ou « TVA non applicable, article 293 B du CGI »") }}</li>
+  <li>Contact : <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>, {{ v('legal_phone', "numéro de téléphone") }}</li>
+</ul>
+<h2>Directeur de la publication</h2>
+<p>{{ v('legal_director', "prénom et nom") }}</p>
+<h2>Hébergeur</h2>
+<p>{{ v('legal_host', "hébergeur") }}.</p>
+<h2>Médiation de la consommation</h2>
+<p>En cas de litige, après une réclamation écrite à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>, le client peut saisir gratuitement le médiateur de la consommation : {{ v('legal_mediator_name', "nom du médiateur") }}, {% if info.legal_mediator_url %}<a href="{{ info.legal_mediator_url }}" rel="noopener">{{ info.legal_mediator_url }}</a>{% else %}<span class="placeholder">[site du médiateur]</span>{% endif %}.</p>
+<h2>Propriété intellectuelle</h2>
+<p>Le nom, le logo, les textes et le code du site appartiennent à l'éditeur. Les vidéos créées par les utilisateurs suivent les règles des <a href="/fr/cgu">conditions générales d'utilisation</a>.</p>
+<h2>Contenus générés par IA</h2>
+<p>Les histoires, images et voix des vidéos sont générées par intelligence artificielle ({{ info.legal_ai_providers }}). Chaque vidéo porte la mention visible « Généré par IA » et un marquage dans ses métadonnées.</p>
+<h2>Signaler un contenu</h2>
+<p>Un contenu illicite se signale par le <a href="/fr/contact?kind=report">formulaire de contact</a> ou à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>. Cette adresse sert aussi de point de contact pour les autorités et les utilisateurs (règlement européen sur les services numériques).</p>
+<h2>Données personnelles et langue</h2>
+<p>La <a href="/fr/confidentialite">politique de confidentialité</a> explique l'usage des données. La version française des pages légales fait foi.</p>
+{% endblock %}

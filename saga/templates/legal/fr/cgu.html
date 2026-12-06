@@ -1,0 +1,27 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Conditions générales d'utilisation · SagaStory{% endblock %}
+{% block legal %}
+<h1>Conditions générales d'utilisation</h1>
+<p>Ces conditions s'appliquent à toute personne qui utilise SagaStory, forfait Gratuit compris. Elles s'acceptent en cochant la case prévue à l'inscription.</p>
+<h2>1. Objet</h2>
+<p>SagaStory fabrique, à partir d'une idée écrite par l'utilisateur, des vidéos d'histoires générées par intelligence artificielle, racontées en épisodes. L'utilisateur télécharge ses vidéos et les publie lui-même sur les réseaux de son choix.</p>
+<h2>2. Compte</h2>
+<p>L'inscription est réservée aux personnes d'au moins {{ info.min_age }} ans. Chacun ne crée qu'un compte, avec une adresse e-mail qu'il confirme. Le mot de passe est personnel et doit rester secret ; l'utilisateur prévient SagaStory s'il pense qu'il a été découvert.</p>
+<h2>3. Contenus interdits</h2>
+<p>Il est interdit de demander : la mise en scène d'une personne réelle sans son accord (y compris par imitation ou deepfake) ; un contenu sexuel, haineux, harcelant ou violent ; tout contenu impliquant des mineurs ; la copie d'une œuvre, d'un personnage ou d'une marque protégés ; et plus généralement tout contenu illégal. Chaque idée est vérifiée avant la fabrication et peut être refusée ; le motif du refus est expliqué tout de suite, et une idée refusée ne compte pas dans le forfait.</p>
+<h2>4. Vidéos</h2>
+<p>L'utilisateur publie ses vidéos où il veut, y compris pour un usage commercial, et il en est responsable. Il conserve la mention « Généré par IA », active l'étiquette « contenu généré par IA » de la plateforme où il publie (TikTok par exemple), et ne retire pas le filigrane des forfaits Gratuit et Essentiel. SagaStory lui cède les droits qu'il pourrait détenir sur ces vidéos et ne les réutilise pas sans son accord. La musique est libre de droits et fournie par SagaStory.</p>
+<h2>5. Stockage</h2>
+<p>Chaque forfait garde un nombre limité de vidéos. En Gratuit, la vidéo est effacée après 7 jours. Avec un forfait payant, les vidéos restent pendant l'abonnement, puis 30 jours après sa fin. Quand l'espace est plein, l'utilisateur supprime une ancienne vidéo avant d'en fabriquer une nouvelle. Il lui appartient de télécharger ses vidéos à temps.</p>
+<h2>6. Disponibilité</h2>
+<p>SagaStory fait de son mieux pour que le service fonctionne en continu, mais il peut être interrompu, notamment pour maintenance. Une fabrication qui échoue pour une raison technique ne compte pas dans le quota.</p>
+<h2>7. Suspension</h2>
+<p>Un compte qui enfreint ces règles peut être suspendu, après un avertissement sauf faute grave. L'utilisateur peut contester la décision en écrivant à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>.</p>
+<h2>8. Signalement</h2>
+<p>Tout contenu peut être signalé depuis la <a href="/fr/contact?kind=report">page Contact</a>. Chaque signalement reçoit une réponse motivée.</p>
+<h2>9. Modifications</h2>
+<p>L'utilisateur est prévenu par e-mail 30 jours avant tout changement de ces conditions. S'il les refuse, il peut supprimer son compte.</p>
+<h2>10. Droit applicable</h2>
+<p>Ces conditions sont soumises au droit français. La version française fait foi.</p>
+{% endblock %}

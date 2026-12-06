@@ -1,0 +1,56 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Tableau de bord · Admin{% endblock %}
+{% block admin %}
+<h1>Tableau de bord</h1>
+<div class="stats">
+  <div class="stat{% if spent_today / 1000000 > alert %} stat-alert{% endif %}"><span>Dépense IA aujourd'hui</span><strong>{{ micros(spent_today) }}</strong><small>alerte au-delà de {{ alert|int }} €</small></div>
+  <div class="stat"><span>Dépense IA ce mois-ci</span><strong>{{ micros(spent_month) }}</strong></div>
+  <div class="stat"><span>Abonnements (estimation mensuelle)</span><strong>{{ eur(mrr) }}</strong><small>avant codes promo</small></div>
+  <div class="stat"><span>Vidéos en fabrication</span><strong>{{ in_progress }}</strong></div>
+</div>
+
+<h2>Dépense d'IA sur 30 jours</h2>
+<svg class="chart" viewBox="0 0 600 140" role="img" aria-label="Dépense d'IA par jour sur 30 jours">
+  {% for day, value in series %}
+    {% set h = (value / series_max * 110) if series_max else 0 %}
+    <rect x="{{ loop.index0 * 20 + 2 }}" y="{{ 120 - h }}" width="16" height="{{ h if h > 0 else 0.5 }}" rx="2"><title>{{ day }} : {{ micros(value) }}</title></rect>
+  {% endfor %}
+  <line x1="0" y1="120.5" x2="600" y2="120.5"></line>
+  <text x="0" y="136">{{ series[0][0] }}</text><text x="600" y="136" text-anchor="end">{{ series[-1][0] }}</text>
+</svg>
+
+<div class="grid2">
+  <div class="card">
+    <h2>Clients par forfait</h2>
+    <table class="table"><tbody>
+      {% for key, n in by_plan.items() %}<tr><td>{{ plan_name(key) }}</td><td class="num">{{ n }}</td></tr>{% endfor %}
+      <tr><td>Partenaires actifs</td><td class="num">{{ partners_active }}</td></tr>
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2>Vidéos des 7 derniers jours</h2>
+    <table class="table"><tbody>
+      <tr><td>Prêtes</td><td class="num">{{ ep_counts.get('done', 0) }}</td></tr>
+      <tr><td>Refusées (modération)</td><td class="num">{{ ep_counts.get('refused', 0) }}</td></tr>
+      <tr><td>En échec</td><td class="num">{{ ep_counts.get('failed', 0) }}</td></tr>
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2>À traiter</h2>
+    <ul class="plain">
+      <li><a href="/admin/moderation?tab=signalements">Signalements ouverts : {{ open_msgs.get('report', 0) }}</a></li>
+      <li><a href="/admin/moderation?tab=messages">Questions ouvertes : {{ open_msgs.get('question', 0) }}</a></li>
+      <li><a href="/admin/moderation?tab=messages">Demandes RGPD ouvertes : {{ open_msgs.get('gdpr', 0) }}</a></li>
+      <li><a href="/admin/moderation">Idées refusées à vérifier : {{ refused_todo }}</a></li>
+    </ul>
+    {% for m, due in gdpr_due %}<p class="notice notice-warn small">Demande RGPD n°{{ m.id }} : réponse avant le {{ date(due) }} (délai légal d'un mois).</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Avant d'ouvrir le site</h2>
+    <ul class="checks">
+      {% for label, ok, hint in checks %}<li class="{{ 'ok' if ok else 'todo' }}">{{ '✔' if ok else '✗' }} {{ label }} <small class="muted">{{ hint }}</small></li>{% endfor %}
+    </ul>
+    <p class="small muted">Fournisseurs : texte {{ prov.text }}, images {{ prov.image }}, voix {{ prov.voice }}. « demo » = pas encore de clé.</p>
+  </div>
+</div>
+{% endblock %}

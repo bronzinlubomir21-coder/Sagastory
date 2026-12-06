@@ -1,0 +1,76 @@
+{% extends "admin/base_admin.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ c.customer_no }} · Admin{% endblock %}
+{% block admin %}
+<p class="eyebrow"><a href="/admin/clients">Clients</a></p>
+<h1><code>{{ c.customer_no }}</code> · {{ c.email }}</h1>
+<div class="grid2">
+  <div class="card">
+    <h2>Compte</h2>
+    <dl class="facts">
+      <dt>Rôle</dt><dd>{{ c.role }}</dd>
+      <dt>Inscrit le</dt><dd>{{ date(c.created_at, True) }}</dd>
+      <dt>Dernière connexion</dt><dd>{{ date(c.last_login_at, True) or '—' }}</dd>
+      <dt>E-mail confirmé</dt><dd>{{ date(c.email_verified_at) or 'non' }}</dd>
+      <dt>Statut</dt><dd>{{ c.status }}{% if c.suspended_reason %} ({{ c.suspended_reason }}){% endif %}</dd>
+      <dt>Dépense IA</dt><dd>{{ micros(spent) }}</dd>
+    </dl>
+    {% if not c.is_admin %}
+    <form method="post" action="/admin/clients/{{ c.id }}/statut" class="form inline">
+      {{ m.csrf_field() }}
+      <input type="text" name="reason" placeholder="Raison (si suspension)" maxlength="300">
+      {% if c.status == 'suspended' %}<button class="btn btn-sm" name="action" value="reactivate">Réactiver</button>
+      {% else %}<button class="btn btn-sm btn-danger" name="action" value="suspend">Suspendre</button>{% endif %}
+      {% if not c.email_verified_at %}<button class="btn btn-sm btn-ghost" name="action" value="verify">Marquer l'e-mail comme confirmé</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Forfait</h2>
+    <dl class="facts">
+      <dt>Forfait en cours</dt><dd><strong>{{ plan_name(plan_key) }}</strong></dd>
+      <dt>Abonnement Stripe</dt><dd>{{ plan_name(c.sub_plan) if c.sub_plan else '—' }} {{ c.sub_status or '' }}{% if c.sub_cancel_at_period_end %} (résilié){% endif %}</dd>
+      <dt>Fin de période</dt><dd>{{ date(c.sub_period_end) or '—' }}</dd>
+      <dt>Baisse prévue</dt><dd>{{ plan_name(c.pending_plan) if c.pending_plan else '—' }}</dd>
+      <dt>Forfait offert</dt><dd>{% if c.comp_plan %}{{ plan_name(c.comp_plan) }} ({{ c.comp_reason }}){% if c.comp_until %} jusqu'au {{ date(c.comp_until) }}{% endif %}{% else %}—{% endif %}</dd>
+      <dt>Vidéos ce mois-ci</dt><dd>{{ used }} utilisée(s), {{ remaining if remaining is not none else '∞' }} restante(s)</dd>
+    </dl>
+    {% if not c.is_admin %}
+    <form method="post" action="/admin/clients/{{ c.id }}/forfait" class="form">
+      {{ m.csrf_field() }}
+      <label>Offrir un forfait
+        <select name="plan"><option value="">Aucun (retirer)</option>{% for p in paid_plans %}<option value="{{ p }}"{% if c.comp_plan == p %} selected{% endif %}>{{ plan_name(p) }}</option>{% endfor %}</select></label>
+      <label>Jusqu'au (vide = sans fin)<input type="date" name="until" value="{{ c.comp_until.strftime('%Y-%m-%d') if c.comp_until else '' }}"></label>
+      <button class="btn btn-sm" type="submit">Enregistrer</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if partner %}<p class="notice">Partenaire {{ 'actif' if partner.active else 'terminé' }} : {{ plan_name(partner.plan) }} offert jusqu'au {{ date(partner.free_until) }}, puis « {{ end_choices[partner.end_choice] }} ». <a href="/admin/partenaires">Partenaires</a></p>{% endif %}
+{% if packs %}<h2>Packs</h2><ul class="plain">{% for p in packs %}<li>{{ p.kind }} : {{ p.credits_used }}/{{ p.credits_total }} utilisées, jusqu'au {{ date(p.expires_at) }}</li>{% endfor %}</ul>{% endif %}
+{% if redemptions %}<h2>Codes promo utilisés</h2><ul class="plain">{% for r, code in redemptions %}<li>{{ code.code }} ({{ plan_name(r.plan) }}) le {{ date(r.created_at) }}</li>{% endfor %}</ul>{% endif %}
+
+<h2>Vidéos</h2>
+<table class="table">
+  <thead><tr><th>N°</th><th>Idée ou suite</th><th>Statut</th><th>Qualité</th><th>Coût IA</th><th>Créée le</th><th></th></tr></thead>
+  <tbody>
+  {% for ep in episodes %}
+    <tr><td>{{ ep.id }}</td><td class="clip">{{ ep.prompt }}</td><td>{{ ep.status }}{% if ep.error %} <small class="muted">{{ ep.error[:120] }}</small>{% endif %}</td>
+      <td>{{ ep.tier }}{% if ep.watermark %} · filigrane{% endif %}</td><td>{{ micros(ep.cost_micros) }}</td><td>{{ date(ep.created_at, True) }}</td>
+      <td>{% if ep.status == 'done' %}<a href="/admin/video/{{ ep.id }}.mp4" target="_blank" rel="noopener">voir</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">Aucune vidéo.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+{% if not c.is_admin %}
+<details class="card danger-zone">
+  <summary>Supprimer ce compte</summary>
+  <p>Tout est effacé tout de suite et l'abonnement est arrêté. Pour confirmer, tape le numéro client.</p>
+  <form method="post" action="/admin/clients/{{ c.id }}/supprimer" class="form inline">
+    {{ m.csrf_field() }}<input type="text" name="confirm" placeholder="{{ c.customer_no }}" required>
+    <button class="btn btn-danger btn-sm" type="submit">Supprimer le compte</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

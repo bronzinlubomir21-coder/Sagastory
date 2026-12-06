@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Résilier") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <p class="eyebrow"><a href="/app/abonnement">{{ _("Abonnement") }}</a></p>
+  <h1>{{ _("Résilier mon abonnement") }}</h1>
+  <div class="card">
+    <ul class="ticks">
+      <li>{{ _("Ton forfait {plan} reste actif jusqu'au {date}.", plan=plan_name(user.sub_plan), date=date(user.sub_period_end)) }}</li>
+      <li>{{ _("Ensuite, ton compte repasse en Gratuit : plus aucun prélèvement.") }}</li>
+      <li>{{ _("Tes vidéos en trop restent disponibles 30 jours : télécharge celles que tu veux garder.") }}</li>
+    </ul>
+  </div>
+  <form method="post" action="/app/abonnement/resilier" class="form">
+    {{ m.csrf_field() }}
+    <button class="btn btn-danger btn-lg btn-block" type="submit">{{ _("Confirmer la résiliation") }}</button>
+  </form>
+  <p class="center"><a href="/app/abonnement">{{ _("Garder mon abonnement") }}</a></p>
+</section>
+{% endblock %}

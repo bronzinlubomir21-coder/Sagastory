@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Compte") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <h1>{{ _("Compte") }}</h1>
+  <div class="card">
+    <dl class="facts">
+      <dt>{{ _("Numéro client") }}</dt><dd><code>{{ user.customer_no }}</code></dd>
+      <dt>{{ _("Adresse e-mail") }}</dt><dd>{{ user.email }}{% if not user.email_verified_at %} <span class="badge badge-failed">{{ _("à confirmer") }}</span>{% endif %}</dd>
+      <dt>{{ _("Forfait") }}</dt><dd>{{ plan_name(q.plan.key) }} · <a href="/app/abonnement">{{ _("Abonnement") }}</a></dd>
+      <dt>{{ _("Inscrit le") }}</dt><dd>{{ date(user.created_at) }}</dd>
+    </dl>
+  </div>
+
+  <details class="card" {% if errors.get('email') %}open{% endif %}>
+    <summary>{{ _("Changer d'adresse e-mail") }}</summary>
+    <form method="post" action="/app/compte/email" class="form">
+      {{ m.csrf_field() }}
+      <label>{{ _("Nouvelle adresse") }}<input type="email" name="email" required autocomplete="email"></label>
+      <label>{{ _("Mot de passe actuel") }}<input type="password" name="password" required autocomplete="current-password"></label>
+      {{ m.err(errors, 'email') }}
+      <button class="btn btn-sm" type="submit">{{ _("Recevoir le lien de confirmation") }}</button>
+    </form>
+  </details>
+
+  <details class="card" {% if errors.get('password') %}open{% endif %}>
+    <summary>{{ _("Changer de mot de passe") }}</summary>
+    <form method="post" action="/app/compte/mot-de-passe" class="form">
+      {{ m.csrf_field() }}
+      <label>{{ _("Mot de passe actuel") }}<input type="password" name="current" required autocomplete="current-password"></label>
+      <label>{{ _("Nouveau mot de passe (10 caractères minimum)") }}<input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+      <label>{{ _("Encore une fois") }}<input type="password" name="password2" required minlength="10" autocomplete="new-password"></label>
+      {{ m.err(errors, 'password') }}
+      <button class="btn btn-sm" type="submit">{{ _("Enregistrer") }}</button>
+    </form>
+  </details>
+
+  <details class="card">
+    <summary>{{ _("Langue du site") }}</summary>
+    <form method="post" action="/app/compte/langue" class="form inline">
+      {{ m.csrf_field() }}
+      <select name="lang">{% for code, name in ui_langs.items() %}<option value="{{ code }}"{% if code == user.lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      <button class="btn btn-sm" type="submit">{{ _("Changer") }}</button>
+    </form>
+  </details>
+
+  <div class="card">
+    <h2>{{ _("Mes données") }}</h2>
+    <p>{{ _("Télécharge une copie de toutes les informations de ton compte (format JSON).") }}</p>
+    <p><a class="btn btn-ghost btn-sm" href="/app/compte/export">{{ _("Télécharger mes données") }}</a></p>
+  </div>
+
+  <form method="post" action="/deconnexion" class="card">{{ m.csrf_field() }}<button class="btn btn-ghost" type="submit">{{ _("Se déconnecter") }}</button></form>
+
+  {% if not user.is_admin %}
+  <details class="card danger-zone" {% if errors.get('delete') %}open{% endif %}>
+    <summary>{{ _("Supprimer mon compte") }}</summary>
+    <p>{{ _("Tout est effacé tout de suite : histoires, vidéos, compte. Ton abonnement s'arrête sans remboursement du mois en cours. Les factures restent conservées 10 ans, comme la loi l'impose.") }}</p>
+    <form method="post" action="/app/compte/supprimer" class="form">
+      {{ m.csrf_field() }}
+      <label>{{ _("Mot de passe") }}<input type="password" name="password" required autocomplete="current-password"></label>
+      <label class="check"><input type="checkbox" name="confirm" value="1"> {{ _("J'ai téléchargé les vidéos que je veux garder et je supprime mon compte.") }}</label>
+      {{ m.err(errors, 'delete') }}
+      <button class="btn btn-danger" type="submit">{{ _("Supprimer définitivement mon compte") }}</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}

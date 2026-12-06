@@ -1,0 +1,27 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Terms of use · SagaStory{% endblock %}
+{% block legal %}
+<h1>Terms of use</h1>
+<p>These terms apply to everyone who uses SagaStory, including the Free plan. They are accepted by ticking the box when signing up.</p>
+<h2>1. Purpose</h2>
+<p>From an idea written by the user, SagaStory makes AI-generated story videos, told in episodes. Users download their videos and publish them themselves on the networks of their choice.</p>
+<h2>2. Account</h2>
+<p>Sign-up is reserved for people aged at least {{ info.min_age }}. Each person creates a single account with an email address they confirm. The password is personal and must remain secret; users notify SagaStory if they think it has been discovered.</p>
+<h2>3. Prohibited content</h2>
+<p>It is prohibited to request: a real person portrayed without their consent (including through impersonation or deepfakes); sexual, hateful, harassing or violent content; any content involving minors; copies of protected works, characters or brands; and more generally any illegal content. Every idea is checked before production and may be refused; the reason is explained immediately, and a refused idea does not count against the plan.</p>
+<h2>4. Videos</h2>
+<p>Users publish their videos wherever they want, including for commercial use, and are responsible for them. They keep the "AI-generated" notice, turn on the AI-generated content label of the platform where they publish (TikTok, for example), and do not remove the watermark of the Free and Essential plans. SagaStory assigns to the user any rights it may hold in these videos and does not reuse them without the user's consent. Music is royalty-free and provided by SagaStory.</p>
+<h2>5. Storage</h2>
+<p>Each plan keeps a limited number of videos. On the Free plan, the video is deleted after 7 days. On paid plans, videos are kept during the subscription, then for 30 days after it ends. When storage is full, the user deletes an old video before making a new one. Users are responsible for downloading their videos in time.</p>
+<h2>6. Availability</h2>
+<p>SagaStory does its best to keep the service running, but it may be interrupted, in particular for maintenance. A production that fails for a technical reason does not count against the quota.</p>
+<h2>7. Suspension</h2>
+<p>An account that breaks these rules may be suspended, after a warning except in case of serious misconduct. Users may contest the decision by writing to <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>.</p>
+<h2>8. Reporting</h2>
+<p>Any content can be reported from the <a href="/en/contact?kind=report">Contact page</a>. Every report receives a reasoned answer.</p>
+<h2>9. Changes</h2>
+<p>Users are notified by email 30 days before any change to these terms. If they do not accept them, they can delete their account.</p>
+<h2>10. Governing law</h2>
+<p>These terms are governed by French law. The French version prevails.</p>
+{% endblock %}

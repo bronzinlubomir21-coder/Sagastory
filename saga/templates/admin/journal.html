@@ -1,0 +1,19 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Journal · Admin{% endblock %}
+{% block admin %}
+<h1>Journal</h1>
+<p class="muted small">Qui a fait quoi, et quand (gardé 12 mois). Heures en UTC.</p>
+<table class="table">
+  <thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Sur</th><th>Détails</th></tr></thead>
+  <tbody>
+  {% for r in rows %}<tr><td>{{ r.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ r.actor }}</td><td>{{ r.action }}</td><td>{{ r.target }}</td><td class="clip small">{{ r.details }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Rien pour l'instant.</td></tr>{% endfor %}
+  </tbody>
+</table>
+<p>{% if page > 1 %}<a href="?page={{ page - 1 }}">← Plus récent</a>{% endif %} {% if rows|length == 100 %}<a href="?page={{ page + 1 }}">Plus ancien →</a>{% endif %}</p>
+<h2>Derniers e-mails</h2>
+<table class="table">
+  <thead><tr><th>Quand</th><th>À</th><th>Sujet</th><th>Statut</th></tr></thead>
+  <tbody>{% for e in mails %}<tr><td>{{ e.created_at.strftime('%d/%m %H:%M') }}</td><td>{{ e.to }}</td><td>{{ e.subject }}</td><td>{{ e.status }}{% if e.error %} <small class="muted">{{ e.error[:80] }}</small>{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

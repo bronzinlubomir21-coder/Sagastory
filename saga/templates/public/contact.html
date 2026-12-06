@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Contact") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <h1>{{ _("Contact") }}</h1>
+  <p class="lead">{{ _("Une question, un contenu à signaler ou une demande sur tes données : écris-nous ici.") }}</p>
+  <form method="post" class="form" novalidate>
+    {{ m.csrf_field() }}
+    <fieldset class="choices">
+      <legend>{{ _("Ta demande") }}</legend>
+      <label><input type="radio" name="kind" value="question"{% if kind == 'question' %} checked{% endif %}> {{ _("Une question") }}</label>
+      <label><input type="radio" name="kind" value="report"{% if kind == 'report' %} checked{% endif %}> {{ _("Signaler un contenu") }}</label>
+      <label><input type="radio" name="kind" value="gdpr"{% if kind == 'gdpr' %} checked{% endif %}> {{ _("Mes données personnelles (RGPD)") }}</label>
+    </fieldset>
+    <p class="hint only-report">{{ _("Indique où se trouve le contenu et pourquoi il pose problème. Nous te répondons avec notre décision.") }}</p>
+    <p class="hint only-gdpr">{{ _("Accès, correction, suppression ou copie de tes données : indique ton numéro client (SG-…) si tu l'as. Nous répondons dans un délai d'un mois.") }} <a href="/{{ lang }}/suppression-compte">{{ _("Supprimer un compte sans y avoir accès") }}</a></p>
+    <label>{{ _("Ton adresse e-mail") }}
+      <input type="email" name="email" value="{{ email }}" required autocomplete="email" maxlength="255"></label>
+    {{ m.err(errors, 'email') }}
+    <label class="only-report">{{ _("Contenu concerné (lien, titre ou numéro)") }}
+      <input type="text" name="reference" value="{{ reference }}" maxlength="500"></label>
+    {{ m.err(errors, 'reference') }}
+    <label>{{ _("Message") }}
+      <textarea name="message" rows="6" required maxlength="5000">{{ message }}</textarea></label>
+    {{ m.err(errors, 'message') }}
+    <label class="check only-report"><input type="checkbox" name="good_faith" value="1"> {{ _("Je déclare de bonne foi que les informations de ce signalement sont exactes.") }}</label>
+    {{ m.err(errors, 'good_faith') }}
+    <label class="trap" aria-hidden="true">Site web <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+    <button class="btn" type="submit">{{ _("Envoyer") }}</button>
+    <p class="muted small">{{ _("Ton message sert seulement à te répondre ; il est effacé au bout de 3 ans.") }} <a href="/{{ lang }}/confidentialite">{{ _("Confidentialité") }}</a></p>
+  </form>
+</section>
+{% endblock %}

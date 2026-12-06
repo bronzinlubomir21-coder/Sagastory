@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Vérifie ta boîte e-mail") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow center pad">
+  <h1>{{ _("Vérifie ta boîte e-mail") }}</h1>
+  <p class="lead">{{ _("Nous avons envoyé un lien à {email}. Ouvre-le pour activer ton compte.", email=email) }}</p>
+  <p class="muted">{{ _("Rien reçu après quelques minutes ? Regarde dans les courriers indésirables.") }}</p>
+  <p><a class="btn btn-ghost" href="/{{ lang }}/connexion">{{ _("Se connecter") }}</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}Création du compte admin · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap auth pad">
+  <h1>Création du compte admin</h1>
+  <p class="muted">Ce lien ne sert qu'une fois. Le compte admin utilisera l'adresse <strong>{{ admin_email }}</strong>.</p>
+  {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="form">
+    {{ m.csrf_field() }}
+    <label>Mot de passe (10 caractères minimum, idéalement une phrase)<input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+    <label>Encore une fois<input type="password" name="password2" required minlength="10" autocomplete="new-password"></label>
+    <button class="btn btn-block" type="submit">Créer le compte admin</button>
+  </form>
+  <p class="muted small">Étape suivante : la double vérification avec une application comme Google Authenticator ou l'app Mots de passe de l'iPhone.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "legal/_layout.html" %}
+{% from "legal/_macros.html" import v with context %}
+{% block title %}Privacy · SagaStory{% endblock %}
+{% block legal %}
+<h1>Privacy policy</h1>
+<p>SagaStory collects only what it needs to make your videos, sells nothing and uses only essential cookies. The data controller is {{ v('legal_editor', "publisher") }}, reachable at <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>.</p>
+<h2>Data and retention</h2>
+<table class="table">
+  <thead><tr><th>Data</th><th>Purpose</th><th>Retention</th></tr></thead>
+  <tbody>
+    <tr><td>Email, password (hashed), language, customer number</td><td>Managing the account</td><td>Until the account is deleted, or 2 years without login, after a warning email</td></tr>
+    <tr><td>Ideas, scripts, short summaries, videos</td><td>Making the videos and their sequels</td><td>Free: 7 days; paid: during the subscription, then 30 days</td></tr>
+    <tr><td>Plan, payments, invoices</td><td>Invoicing, as required by law</td><td>10 years</td></tr>
+    <tr><td>Bank card</td><td>Payment</td><td>Handled by Stripe only, never seen by SagaStory</td></tr>
+    <tr><td>IP address fingerprint, logs</td><td>Security and abuse prevention</td><td>12 months</td></tr>
+    <tr><td>Ideas refused by moderation</td><td>Checking that moderation is fair</td><td>90 days</td></tr>
+    <tr><td>Customer number, personal promo code</td><td>Partner program</td><td>Length of the partnership, then 3 years</td></tr>
+    <tr><td>Messages and reports</td><td>Answering and moderating</td><td>3 years</td></tr>
+  </tbody>
+</table>
+<h2>Legal bases</h2>
+<p>Contract, for the account, the videos and the partner program; legal obligation, for invoices; legitimate interest, for security, moderation and answering messages.</p>
+<h2>Recipients</h2>
+<p>Artificial intelligence providers for text, images and voice ({{ info.legal_ai_providers }}); Stripe for payment; {{ v('legal_host', "hosting provider") }} for hosting; {{ info.legal_email_provider }}. These providers act on behalf of SagaStory. Providers outside the European Union are covered by the safeguards of the GDPR (standard contractual clauses or adequacy decision) and do not train their AI models on this data. No data is sold.</p>
+<h2>Your rights</h2>
+<p>You can request access to your data, correction, erasure, portability, restriction of processing, object to it, and give instructions for after your death.</p>
+<ul>
+  <li>From your account: <strong>Account ▸ Download my data</strong> and <strong>Account ▸ Delete my account</strong> (immediate erasure).</li>
+  <li>Without access to your account: the <a href="/en/suppression-compte">deletion page</a>, a <a href="/en/contact?kind=gdpr">GDPR request</a> through the contact form, or <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>.</li>
+</ul>
+<p>We answer within one month. To check that the request really comes from you, we first use what we already know (account email, customer number, invoices). An identity document is requested only if there is reasonable doubt; it is used only for this check and deleted as soon as the request is handled.</p>
+<p>You may also lodge a complaint with the French data protection authority, the CNIL (<a href="https://www.cnil.fr" rel="noopener">cnil.fr</a>).</p>
+<h2>Security</h2>
+<p>Encrypted connection (HTTPS), hashed passwords, encrypted provider keys, two-step verification for the administrator, data access restricted to the administrator and recorded in a log.</p>
+<h2>Cookies</h2>
+<p>See the <a href="/en/cookies">Cookies</a> page: essential cookies only, so no banner.</p>
+{% endblock %}

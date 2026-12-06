@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}SagaStory · {{ _("Ton idée devient une série TikTok") }}{% endblock %}
+{% block main %}
+<section class="hero">
+  <div class="wrap hero-in">
+    <div class="hero-text">
+      <p class="eyebrow">{{ _("Séries TikTok faites par l'IA") }}</p>
+      <h1>{{ _("Ton idée en une phrase. Une série en épisodes.") }}</h1>
+      <p class="lead">{{ _("SagaStory écrit l'histoire, crée les images, enregistre la voix et monte une vidéo verticale prête pour TikTok. À la fin de chaque épisode, tu choisis la suite parmi 3 idées.") }}</p>
+      <p class="actions">
+        <a class="btn btn-lg" href="{{ '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' }}">{{ _("Créer ma première histoire") }}</a>
+        <a class="btn btn-ghost btn-lg" href="/{{ lang }}/exemples">{{ _("Voir des exemples") }}</a>
+      </p>
+      <p class="muted small">{{ _("Gratuit : 1 vidéo par mois, sans carte bancaire.") }}</p>
+    </div>
+    {{ m.story_phone(_("Chaque nuit, la lumière s'allume. Pourtant, personne n'y vit depuis vingt ans."), _("Généré par IA")) }}
+  </div>
+</section>
+
+<section class="wrap pad">
+  <h2 class="center">{{ _("Comment ça marche") }}</h2>
+  <ol class="steps">
+    <li><h3>{{ _("Écris ton idée") }}</h3><p>{{ _("Une phrase suffit : « Un phare s'allume tout seul chaque nuit sur une île déserte. »") }}</p></li>
+    <li><h3>{{ _("SagaStory fabrique l'épisode") }}</h3><p>{{ _("Histoire, images, voix off, musique et sous-titres, en quelques minutes.") }}</p></li>
+    <li><h3>{{ _("Publie, puis choisis la suite") }}</h3><p>{{ _("Télécharge la vidéo, publie-la sur TikTok, puis choisis la suite parmi 3 propositions.") }}</p></li>
+  </ol>
+</section>
+
+{% if examples %}
+<section class="wrap pad">
+  <h2 class="center">{{ _("Exemples") }}</h2>
+  <div class="examples">
+    {% for ep in examples %}
+      <figure class="example"><video src="/exemple/{{ ep.id }}.mp4" poster="/exemple/{{ ep.id }}.jpg" controls playsinline preload="none"></video>
+        <figcaption>{{ ep.story.title }} · #{{ ep.number }}</figcaption></figure>
+    {% endfor %}
+  </div>
+  <p class="center"><a href="/{{ lang }}/exemples">{{ _("Tous les exemples") }}</a></p>
+</section>
+{% endif %}
+
+<section class="wrap pad">
+  <div class="features">
+    <div><h3>{{ _("Dans ta langue") }}</h3><p>{{ _("Les histoires s'écrivent et se racontent dans près de 50 langues.") }}</p></div>
+    <div><h3>{{ _("Des personnages fidèles") }}</h3><p>{{ _("Les visages et les lieux restent les mêmes d'un épisode à l'autre.") }}</p></div>
+    <div><h3>{{ _("Prêt pour TikTok") }}</h3><p>{{ _("Format vertical, sous-titres lisibles, carton « À suivre… » pour donner envie de la suite.") }}</p></div>
+    <div><h3>{{ _("Transparent et sûr") }}</h3><p>{{ _("Mention « Généré par IA » dans chaque vidéo, musique libre de droits, aucune personne réelle.") }}</p></div>
+  </div>
+</section>
+
+<section class="wrap pad">
+  <h2 class="center">{{ _("Des forfaits simples") }}</h2>
+  <div class="plans plans-mini">
+    {% for key in ['free'] + paid_plans|list %}{% set plan = plans[key] %}
+      <a class="plan{% if key == 'pro' %} plan-reco{% endif %}" href="/{{ lang }}/tarifs">
+        {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
+        <h3>{{ plan_name(key) }}</h3>
+        <p>{{ m.plan_price(plan) }}</p>
+        <p class="muted small">{{ _("{n} vidéos par mois", n=plan.monthly_videos) if plan.monthly_videos > 1 else _("{n} vidéo par mois", n=plan.monthly_videos) }}</p>
+      </a>
+    {% endfor %}
+  </div>
+  <p class="center"><a href="/{{ lang }}/tarifs">{{ _("Comparer les forfaits") }}</a></p>
+</section>
+
+<section class="wrap narrow pad center">
+  <h2>{{ _("Prêt à lancer ta série ?") }}</h2>
+  <p class="lead">{{ _("Ta première vidéo est offerte.") }}</p>
+  <p><a class="btn btn-lg" href="{{ '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' }}">{{ _("Créer ma première histoire") }}</a></p>
+</section>
+{% endblock %}

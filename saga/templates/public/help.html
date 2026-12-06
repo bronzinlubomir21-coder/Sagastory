@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Aide") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <h1>{{ _("Aide") }}</h1>
+  <div class="faq">
+    <details open><summary>{{ _("Comment ça marche ?") }}</summary>
+      <p>{{ _("Écris ton idée en une phrase, choisis la langue, et SagaStory fabrique un épisode : histoire, images, voix, musique et sous-titres. Quand la vidéo est prête, télécharge-la et publie-la sur TikTok. Ensuite, choisis la suite parmi 3 propositions : chaque suite est un nouvel épisode.") }}</p></details>
+    <details id="iphone"><summary>{{ _("Comment enregistrer la vidéo sur mon iPhone ?") }}</summary>
+      <ol class="numbered">
+        <li>{{ _("Ouvre l'épisode et touche « Enregistrer la vidéo ».") }}</li>
+        <li>{{ _("Dans le menu de partage, choisis « Enregistrer la vidéo » : elle arrive dans Photos.") }}</li>
+        <li>{{ _("Si le bouton n'apparaît pas, touche « Télécharger », ouvre l'app Fichiers ▸ Téléchargements, touche la vidéo, puis Partager ▸ « Enregistrer la vidéo ».") }}</li>
+      </ol></details>
+    <details><summary>{{ _("Et sur Android ?") }}</summary>
+      <p>{{ _("Touche « Télécharger » : la vidéo arrive dans le dossier Téléchargements et dans ta galerie.") }}</p></details>
+    <details><summary>{{ _("Comment publier sur TikTok ?") }}</summary>
+      <p>{{ _("Dans TikTok, touche « + », choisis la vidéo enregistrée, puis, avant de publier, active l'option « Contenu généré par IA » dans les réglages de la publication. La vidéo porte déjà la mention « Généré par IA ».") }}</p></details>
+    <details><summary>{{ _("Combien de temps mes vidéos sont-elles gardées ?") }}</summary>
+      <p>{{ _("En Gratuit, ta vidéo est effacée après 7 jours. Avec un forfait payant, tes vidéos restent tant que l'abonnement dure, puis 30 jours après sa fin. Télécharge toujours les vidéos que tu veux garder.") }}</p></details>
+    <details><summary>{{ _("Mon espace est plein : que faire ?") }}</summary>
+      <p>{{ _("Chaque forfait garde un nombre de vidéos. Quand l'espace est plein, supprime une ancienne vidéo (télécharge-la d'abord) ou prends un forfait plus grand.") }}</p></details>
+    <details><summary>{{ _("Pourquoi mon idée a-t-elle été refusée ?") }}</summary>
+      <p>{{ _("SagaStory refuse : les personnes réelles, les mineurs, le contenu sexuel, haineux ou violent, et les personnages ou marques qui appartiennent à d'autres. Une idée refusée ne compte pas dans ton forfait : reformule-la avec des personnages adultes inventés ou un monde original.") }}</p></details>
+    <details><summary>{{ _("Une fabrication a échoué ?") }}</summary>
+      <p>{{ _("Elle ne compte pas dans ton forfait. Tu peux la relancer depuis la page de l'épisode.") }}</p></details>
+    <details><summary>{{ _("Comment résilier ?") }}</summary>
+      <p>{{ _("Abonnement ▸ Résilier ▸ Confirmer. Ton forfait reste actif jusqu'à la fin du mois payé, puis ton compte repasse en Gratuit.") }}</p></details>
+    <details id="suppression"><summary>{{ _("Comment supprimer mon compte ?") }}</summary>
+      <p>{{ _("Dans Compte ▸ Supprimer mon compte : tout est effacé tout de suite. Si tu n'as plus accès à ton compte, utilise la page de suppression.") }} <a href="/{{ lang }}/suppression-compte">{{ _("Supprimer un compte sans y avoir accès") }}</a></p></details>
+    <details><summary>{{ _("Puis-je utiliser mes vidéos comme je veux ?") }}</summary>
+      <p>{{ _("Oui, tu peux les publier sur tes réseaux, y compris pour gagner de l'argent, en respectant les CGU. Elles restent marquées comme générées par IA.") }}</p></details>
+  </div>
+  <p class="pad-top">{{ _("Pas de réponse à ta question ?") }} <a href="/{{ lang }}/contact">{{ _("Écris-nous") }}</a></p>
+</section>
+{% endblock %}

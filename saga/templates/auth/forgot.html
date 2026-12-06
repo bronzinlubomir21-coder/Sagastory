@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Mot de passe oublié") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap auth pad">
+  <h1>{{ _("Mot de passe oublié") }}</h1>
+  <p class="muted">{{ _("Indique ton adresse e-mail : nous t'envoyons un lien pour choisir un nouveau mot de passe.") }}</p>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}
+    <label>{{ _("Adresse e-mail") }}<input type="email" name="email" required autocomplete="email"></label>
+    <button class="btn btn-block" type="submit">{{ _("Recevoir le lien") }}</button>
+  </form>
+</section>
+{% endblock %}

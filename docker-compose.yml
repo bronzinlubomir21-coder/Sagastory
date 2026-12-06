@@ -1,0 +1,73 @@
+# SagaStory en production : site, worker vidéo, tâches automatiques, PostgreSQL et Redis.
+# Le certificat HTTPS et le nom de domaine sont gérés par le Caddy déjà présent sur le
+# serveur (voir DEPLOY.md) : ce fichier n'ouvre aucun port public.
+name: sagastory
+
+x-app: &app
+  build: .
+  image: sagastory:latest
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    BASE_URL: ${BASE_URL:-https://sagastory.fr}
+    DATABASE_URL: postgresql+psycopg://saga:${POSTGRES_PASSWORD}@db:5432/saga
+    REDIS_URL: redis://redis:6379/0
+    JOBS_MODE: rq
+    DATA_DIR: /data
+  volumes:
+    - media:/data
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:8100:8000"
+
+  worker:
+    <<: *app
+    command: ["rq", "worker", "--url", "redis://redis:6379/0", "--with-scheduler", "priority", "videos"]
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "3"
+          memory: 3g
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "saga.scheduler"]
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: saga
+      POSTGRES_USER: saga
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
