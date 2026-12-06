@@ -18,7 +18,14 @@
         {% if partner.end_choice in ('temp_discount', 'lifetime_discount') %}{{ _("Ta réduction partenaire de {p} % s'appliquera ensuite.", p=partner.end_percent) }}{% endif %}</p>
       {% else %}
         <p class="offer">{{ offer }}</p>
+        {% if trial_days %}
+        <p class="notice notice-trial"><strong>{{ _("Essai gratuit de {n} jours", n=trial_days) }}</strong><br>
+          {{ _("Ta carte est enregistrée aujourd'hui, sans prélèvement. Le premier paiement de {amount} aura lieu le {d}, sauf si tu résilies avant.", amount=eur(today), d=date(trial_end)) }}
+          {{ _("Pendant l'essai : {n} vidéo.", n=trial_videos) if trial_videos == 1 else _("Pendant l'essai : {n} vidéos.", n=trial_videos) }}</p>
+        <p><span class="muted">{{ _("À payer aujourd'hui :") }}</span> <strong>{{ eur(0) }}</strong></p>
+        {% else %}
         <p><span class="muted">{{ _("À payer aujourd'hui :") }}</span> <strong>{{ eur(today) }}</strong></p>
+        {% endif %}
         <form method="get" class="form inline">
           <input type="hidden" name="plan" value="{{ plan.key }}">
           <label class="grow">{{ _("Code promo") }}<input type="text" name="code" value="{{ code }}" autocapitalize="characters" maxlength="40"></label>

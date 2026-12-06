@@ -23,7 +23,7 @@ from .models import (AuditLog, ContactMessage, EmailToken, Episode, ModerationEv
                      StripeEvent, User, UserSession, VideoUsage)
 from .pipeline import costs
 from .plans import FREE_RETENTION_DAYS, GRACE_DAYS
-from .services import account, billing, partners, stories
+from .services import account, billing, partners, registry, stories
 
 log = logging.getLogger("saga.scheduler")
 IN_PROGRESS = ("queued", "writing", "images", "voice", "rendering")
@@ -118,6 +118,7 @@ def purge(db: Session) -> None:
     db.execute(delete(VideoUsage).where(VideoUsage.created_at <= now - timedelta(days=400)))
     db.execute(delete(AuditLog).where(AuditLog.created_at <= now - timedelta(days=365)))
     db.execute(delete(ContactMessage).where(ContactMessage.created_at <= now - timedelta(days=3 * 365)))
+    registry.purge(db)
     db.commit()
 
 

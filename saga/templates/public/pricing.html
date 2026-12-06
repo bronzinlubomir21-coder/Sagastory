@@ -11,12 +11,14 @@
         {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
         <h2>{{ plan_name(key) }}</h2>
         <p>{{ m.plan_price(plan) }}</p>
+        {{ m.trial_tag(trial_offer.get(key, 0)) }}
         {{ m.plan_features(plan, tiers[plan.tier]) }}
         <a class="btn{% if key != 'pro' %} btn-ghost{% endif %}" href="{{ ('/app/abonnement' if key != 'free' else '/app/nouvelle') if user else '/' ~ lang ~ '/inscription' }}">
           {{ _("Commencer gratuitement") if key == 'free' else _("Choisir {plan}", plan=plan_name(key)) }}</a>
       </article>
     {% endfor %}
   </div>
+  <p class="muted small">{{ _("Essai gratuit réservé à un premier abonnement, une seule fois par adresse e-mail. Ta carte est enregistrée au départ ; le premier paiement a lieu à la fin de l'essai, sauf si tu résilies avant.") }}</p>
 
   <h2 class="center pad-top">{{ _("Packs de vidéos") }}</h2>
   <p class="center muted">{{ _("En plus de ton forfait, valables 12 mois.") }}</p>

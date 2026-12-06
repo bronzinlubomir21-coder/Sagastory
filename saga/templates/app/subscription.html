@@ -5,13 +5,19 @@
 <section class="wrap pad">
   <h1>{{ _("Abonnement") }}</h1>
   {% if not ready %}<p class="notice">{{ _("Le paiement en ligne ouvre très bientôt.") }}</p>{% endif %}
+  {% if ready and not payments_on %}<p class="notice notice-warn" role="status">{{ _("Les paiements ne sont pas accessibles momentanément suite à des problèmes techniques. Merci de bien vouloir nous excuser pour la gêne occasionnée.") }}{% if subscribed %} {{ _("Ton abonnement en cours continue normalement.") }}{% endif %}</p>{% endif %}
 
   <div class="card current">
     <p><span class="muted">{{ _("Ton forfait") }}</span> <strong>{{ plan_name(current) }}</strong></p>
     {% if subscribed %}
-      {% if user.sub_cancel_at_period_end %}
+      {% if user.sub_cancel_at_period_end and in_trial %}
+        <p class="notice notice-warn">{{ _("Résiliation enregistrée : tu ne seras pas prélevé. Ton essai reste actif jusqu'au {date}, puis ton compte repasse en Gratuit.", date=date(user.sub_period_end)) }}</p>
+        <form method="post" action="/app/abonnement/reprendre">{{ m.csrf_field() }}<button class="btn btn-sm" type="submit">{{ _("Garder mon abonnement") }}</button></form>
+      {% elif user.sub_cancel_at_period_end %}
         <p class="notice notice-warn">{{ _("Résiliation enregistrée : ton forfait reste actif jusqu'au {date}, puis ton compte repasse en Gratuit.", date=date(user.sub_period_end)) }}</p>
         <form method="post" action="/app/abonnement/reprendre">{{ m.csrf_field() }}<button class="btn btn-sm" type="submit">{{ _("Garder mon abonnement") }}</button></form>
+      {% elif in_trial %}
+        <p class="muted">{{ _("Essai gratuit jusqu'au {date}. Premier paiement ce jour-là, sauf si tu résilies avant.", date=date(user.sub_period_end)) }}</p>
       {% else %}
         <p class="muted">{{ _("Prochain renouvellement le {date}.", date=date(user.sub_period_end)) }}</p>
       {% endif %}
@@ -34,6 +40,7 @@
         {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
         <h3>{{ plan_name(key) }}</h3>
         <p>{{ m.plan_price(plan) }}</p>
+        {% if not subscribed and ready %}{{ m.trial_tag(trials.get(key, 0)) }}{% endif %}
         {{ m.plan_features(plan, tiers[plan.tier]) }}
         {% if subscribed %}
           {% if key == user.sub_plan and not user.pending_plan %}<p class="badge badge-done">{{ _("Ton forfait") }}</p>

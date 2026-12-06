@@ -49,7 +49,8 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     "indexing_enabled": ("0", False, None),
     # Site fermé : le public voit « Bientôt disponible », l'admin voit tout
     "site_public": ("0", False, None),
-    # Paiement
+    # Paiement (« 0 » : nouveaux paiements en pause, les abonnements en cours continuent)
+    "payments_enabled": ("1", False, None),
     "stripe_secret_key": ("", True, "stripe_secret_key"),
     "stripe_webhook_secret": ("", True, "stripe_webhook_secret"),
     "stripe_price_essentiel": ("", False, None),

@@ -30,6 +30,10 @@
   {% if plan.price_cents %}<span class="price">{{ eur(plan.price_cents) }}</span><span class="per">{{ _("/mois") }}</span>{% else %}<span class="price">{{ eur(0) }}</span>{% endif %}
 {%- endmacro %}
 
+{% macro trial_tag(days) -%}
+  {% if days %}<p class="trial-tag">{{ icon("gift") }} {{ _("Essai gratuit de {n} jours", n=days) }}</p>{% endif %}
+{%- endmacro %}
+
 {# Affiche d'épisode verticale (illustration en aplats, aucune personne réelle) #}
 {% macro poster(img, title, ep, caption, cls="", lazy=True) -%}
 <figure class="poster {{ cls }}">

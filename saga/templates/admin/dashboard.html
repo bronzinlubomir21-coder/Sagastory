@@ -19,6 +19,21 @@
     </form>
   {% endif %}
 </div>
+<div class="card site-access">
+  {% if payments_on %}
+    <p><strong class="ok">● Paiements actifs.</strong> Les clients peuvent s'abonner, changer de forfait et acheter des packs.</p>
+    <form method="post" action="/admin/paiements" data-confirm="Mettre les paiements en pause ? Les abonnements en cours continuent, mais personne ne pourra payer jusqu'à ce que tu les réactives.">
+      {{ m.csrf_field() }}<input type="hidden" name="action" value="pause">
+      <button class="btn btn-danger btn-sm" type="submit">Mettre les paiements en pause</button>
+    </form>
+  {% else %}
+    <p><strong class="todo">● Paiements en pause.</strong> Les abonnés gardent leur forfait. Les nouveaux paiements affichent un message d'excuse au lieu d'ouvrir Stripe.</p>
+    <form method="post" action="/admin/paiements" data-confirm="Réactiver les paiements maintenant ?">
+      {{ m.csrf_field() }}<input type="hidden" name="action" value="resume">
+      <button class="btn btn-sm" type="submit">Réactiver les paiements</button>
+    </form>
+  {% endif %}
+</div>
 <div class="stats">
   <div class="stat{% if spent_today / 1000000 > alert %} stat-alert{% endif %}"><span>Dépense IA aujourd'hui</span><strong>{{ micros(spent_today) }}</strong><small>alerte au-delà de {{ alert|int }} €</small></div>
   <div class="stat"><span>Dépense IA ce mois-ci</span><strong>{{ micros(spent_month) }}</strong></div>

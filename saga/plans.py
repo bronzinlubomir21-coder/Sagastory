@@ -48,6 +48,19 @@ PLANS: dict[str, Plan] = {
 }
 PAID_PLANS = ("essentiel", "createur", "pro")
 
+# Essai gratuit au 1er abonnement d'une adresse jamais vue : la carte est enregistrée,
+# le 1er prélèvement a lieu à la fin de l'essai (sauf résiliation avant).
+TRIAL_DAYS = {"essentiel": 3, "createur": 5, "pro": 7}
+
+
+def trial_videos(plan_key: str) -> int:
+    """Vidéos pendant l'essai : la part du mois qui correspond aux jours d'essai (au moins 1)."""
+    plan = PLANS[plan_key]
+    days = TRIAL_DAYS.get(plan_key, 0)
+    if not days or plan.monthly_videos is None:
+        return plan.monthly_videos or 0
+    return max(1, -(-plan.monthly_videos * days // 30))
+
 PLAN_NAMES = {
     "fr": {"free": "Gratuit", "essentiel": "Essentiel", "createur": "Créateur", "pro": "Pro", "admin": "Admin"},
     "en": {"free": "Free", "essentiel": "Essential", "createur": "Creator", "pro": "Pro", "admin": "Admin"},

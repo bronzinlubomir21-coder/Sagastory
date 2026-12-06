@@ -24,7 +24,7 @@ from ..i18n import UI_LANGS
 from ..models import User, UserSession
 from ..security import (LANG_COOKIE, decrypt, encrypt, hash_ip, hash_password, password_problem,
                         verify_password)
-from ..services import account, deletion, profile, tokens
+from ..services import account, deletion, profile, registry, tokens
 from ..web import (LoginRequired, client_ip, cookie_secure, csrf_guard, end_session, optional_user,
                    redirect, render, require_user, safe_next, start_session)
 
@@ -119,11 +119,16 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
         emails.send_account_exists(db, email, existing.lang, f"{base_url()}/{existing.lang}/connexion",
                                    f"{base_url()}/{existing.lang}/mot-de-passe-oublie")
     else:
-        user = User(customer_no=account.new_customer_no(db), email=email, password_hash=hash_password(password),
+        # Adresse déjà vue (compte supprimé puis recréé) : même numéro client, pas de nouvel essai.
+        number, stripe_id = registry.on_signup(db, email, account.new_customer_no(db))
+        user = User(customer_no=number, email=email, password_hash=hash_password(password),
                     lang=lang, signup_ip_hash=ip, last_name=last, first_name=first, phone=tel or None,
-                    birth_date=born)
+                    birth_date=born, stripe_customer_id=stripe_id)
         db.add(user)
         db.commit()
+        if stripe_id:
+            from ..services import billing
+            billing.relink_customer(db, user)
         token = tokens.issue(db, user, "verify")
         emails.send_verify(db, email, lang, f"{base_url()}/verifier/{token}")
     return render(request, "auth/check_email.html", email=email)
@@ -408,8 +413,10 @@ def confirm_email_change(request: Request, token: str, db: Session = Depends(get
         db.commit()
         return redirect("/app/compte", "link_invalid")
     user = db.get(User, row.user_id)
+    previous = registry.remember(db, user)
     user.email = row.new_email
     user.email_verified_at = utcnow()
+    registry.on_email_change(db, user, previous)
     tokens.consume(row)
     if user.stripe_customer_id:
         try:

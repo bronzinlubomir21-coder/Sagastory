@@ -19,6 +19,7 @@ from ..config import get_settings
 from ..db import utcnow
 from ..models import PackPurchase, Partner, PromoCode, PromoRedemption, StripeEvent, User
 from ..plans import PACKS, PAID_PLANS, PLANS
+from . import registry
 
 log = logging.getLogger("saga.billing")
 
@@ -132,8 +133,22 @@ def ensure_customer(db: Session, user: User) -> str:
         params["phone"] = user.phone
     customer = client(db).v1.customers.create(params)
     user.stripe_customer_id = customer.id
+    registry.remember(db, user)  # gardée si le compte est supprimé puis recréé
     db.commit()
     return customer.id
+
+
+def relink_customer(db: Session, user: User) -> None:
+    """Compte recréé avec une adresse connue : la fiche Stripe reprise pointe vers ce compte."""
+    if not (user.stripe_customer_id and configured(db)):
+        return
+    try:
+        client(db).v1.customers.update(user.stripe_customer_id, {
+            "email": user.email, "metadata": {"customer_no": user.customer_no, "user_id": str(user.id)}})
+    except StripeError as exc:  # fiche introuvable : une nouvelle sera créée au 1er paiement
+        log.warning("fiche Stripe non reprise : %s", exc)
+        user.stripe_customer_id = None
+        db.commit()
 
 
 def ensure_coupon(db: Session, promo: PromoCode) -> str | None:
@@ -211,7 +226,17 @@ def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -
         if coupon:
             discounts.append({"coupon": coupon})
         meta["partner_id"] = str(partner.id)
-    elif promo is not None:
+    else:
+        # Essai gratuit (1er abonnement d'une adresse jamais vue) : carte enregistrée maintenant,
+        # 1er prélèvement à la fin de l'essai, sauf résiliation avant.
+        days = registry.trial_days(db, user, plan)
+        if days:
+            params["subscription_data"]["trial_period_days"] = days
+            params["subscription_data"]["trial_settings"] = {
+                "end_behavior": {"missing_payment_method": "cancel"}}
+            params["payment_method_collection"] = "always"
+            meta["trial_days"] = str(days)
+    if not (partner and partner.plan == plan) and promo is not None:
         meta["promo_id"] = str(promo.id)
         coupon = ensure_coupon(db, promo)
         # « 1 mois payé puis 2 offerts » : la réduction est posée après le 1er paiement.
@@ -366,6 +391,8 @@ def sync_subscription(db: Session, user: User, sub: dict) -> None:
     user.stripe_subscription_id = sub.get("id")
     user.sub_plan = plan
     user.sub_status = status
+    if status in ("trialing", "active", "past_due", "incomplete"):
+        registry.on_subscription(db, user)  # l'essai gratuit ne sera plus proposé à cette adresse
     user.sub_period_start = start
     user.sub_period_end = end
     user.sub_cancel_at_period_end = bool(sub.get("cancel_at_period_end") or sub.get("cancel_at"))

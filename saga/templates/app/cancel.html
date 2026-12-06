@@ -7,8 +7,14 @@
   <h1>{{ _("Résilier mon abonnement") }}</h1>
   <div class="card">
     <ul class="ticks">
+      {% if trial %}
+      <li>{{ _("Tu es en essai gratuit : tu ne seras pas prélevé.") }}</li>
+      <li>{{ _("Ton essai du forfait {plan} reste actif jusqu'au {date}.", plan=plan_name(user.sub_plan), date=date(user.sub_period_end)) }}</li>
+      <li>{{ _("Ensuite, ton compte repasse en Gratuit. Si tu reprends un abonnement plus tard, il sera payé dès le premier jour (l'essai gratuit n'est offert qu'une fois).") }}</li>
+      {% else %}
       <li>{{ _("Ton forfait {plan} reste actif jusqu'au {date}.", plan=plan_name(user.sub_plan), date=date(user.sub_period_end)) }}</li>
       <li>{{ _("Ensuite, ton compte repasse en Gratuit : plus aucun prélèvement.") }}</li>
+      {% endif %}
       <li>{{ _("Tes vidéos en trop restent disponibles 30 jours : télécharge celles que tu veux garder.") }}</li>
     </ul>
   </div>

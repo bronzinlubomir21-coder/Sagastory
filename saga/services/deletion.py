@@ -14,7 +14,7 @@ from .. import audit
 from ..emails import send_email
 from ..i18n import translate
 from ..models import Episode, User
-from . import billing, stories
+from . import billing, registry, stories
 
 
 def export_data(db: Session, user: User) -> str:
@@ -54,6 +54,7 @@ def delete_account(db: Session, user: User, actor: str) -> None:
     """Arrête l'abonnement, efface les fichiers puis le compte. Irréversible."""
     lang, email, number = user.lang, user.email, user.customer_no
     billing.cancel_now(db, user)
+    registry.on_delete(db, user)  # empreinte de l'adresse seulement : numéro client et essai déjà utilisé
     stories.delete_user_files(user.id)
     db.delete(user)
     audit.log(db, actor, "compte_supprime", number)

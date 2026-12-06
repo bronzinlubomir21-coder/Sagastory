@@ -86,6 +86,18 @@ def site_access(request: Request, action: str = Form(""), db: Session = Depends(
     return redirect("/admin", "saved")
 
 
+@router.post("/paiements")
+def payments_switch(request: Request, action: str = Form(""), db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    """Met en pause ou réactive les nouveaux paiements (problème technique)."""
+    if action in ("pause", "resume"):
+        cfg.set_value(db, "payments_enabled", "0" if action == "pause" else "1")
+        audit.log(db, admin.email, "paiements_en_pause" if action == "pause" else "paiements_reactives",
+                  "paiement")
+        db.commit()
+    return redirect("/admin", "saved")
+
+
 @router.get("")
 def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     now = utcnow()
@@ -113,6 +125,7 @@ def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Dep
                       Episode.status.in_(("queued", "writing", "images", "voice", "rendering")))) or 0,
                   open_msgs=open_msgs, gdpr_due=gdpr_due, checks=checklist(db), prov=providers(db),
                   site_public=cfg.get_bool("site_public", db),
+                  payments_on=cfg.get_bool("payments_enabled", db),
                   refused_todo=db.scalar(select(func.count(ModerationEvent.id)).where(
                       ModerationEvent.reviewed.is_(False))) or 0, partners_active=partners.count_active(db))
 

@@ -15,7 +15,7 @@ from ..db import get_db
 from ..emails import send_email
 from ..i18n import UI_LANGS
 from ..models import ContactMessage, Episode, User
-from ..plans import PACKS, PAID_PLANS, PLANS, TIERS
+from ..plans import PACKS, PAID_PLANS, PLANS, TIERS, TRIAL_DAYS
 from ..security import hash_ip
 from ..services import stories
 from ..web import client_ip, csrf_guard, optional_user, redirect, render
@@ -151,7 +151,8 @@ def examples_page(request: Request, lang: str, db: Session = Depends(get_db),
 @router.get("/{lang}/tarifs")
 def pricing(request: Request, lang: str, user: User | None = Depends(optional_user)):
     check_lang(lang)
-    return render(request, "public/pricing.html", plans=PLANS, paid_plans=PAID_PLANS, packs=PACKS, tiers=TIERS)
+    return render(request, "public/pricing.html", plans=PLANS, paid_plans=PAID_PLANS, packs=PACKS, tiers=TIERS,
+                  trial_offer=TRIAL_DAYS)
 
 
 @router.get("/{lang}/partenaires")

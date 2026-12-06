@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..db import utcnow
 from ..models import Episode, PackPurchase, User, VideoUsage
-from ..plans import PACKS, PLANS, Plan, best_tier
+from ..plans import PACKS, PLANS, Plan, best_tier, trial_videos
 
 ACTIVE_SUB = ("active", "trialing", "past_due")
 
@@ -56,11 +56,30 @@ def used_plan_videos(db: Session, user: User, now: datetime | None = None) -> in
         VideoUsage.source == "plan", VideoUsage.created_at >= start)) or 0
 
 
-def remaining_plan_videos(db: Session, user: User, now: datetime | None = None) -> int | None:
-    plan = effective_plan(user, now)
+def in_free_trial(user: User, now: datetime | None = None) -> bool:
+    """Essai gratuit d'un 1er abonnement (pas la gratuité d'un partenaire, qui a son propre forfait offert)."""
+    now = now or utcnow()
+    if user.sub_status != "trialing" or not user.sub_plan:
+        return False
+    return not (user.comp_plan and (user.comp_until is None or user.comp_until > now))
+
+
+def plan_allowance(user: User, now: datetime | None = None) -> int | None:
+    """Vidéos de la période : le quota du mois, ou la part de l'essai gratuit."""
+    key = effective_plan_key(user, now)
+    plan = PLANS[key]
     if plan.monthly_videos is None:
         return None
-    return max(0, plan.monthly_videos - used_plan_videos(db, user, now))
+    if key == user.sub_plan and in_free_trial(user, now):
+        return trial_videos(key)
+    return plan.monthly_videos
+
+
+def remaining_plan_videos(db: Session, user: User, now: datetime | None = None) -> int | None:
+    allowance = plan_allowance(user, now)
+    if allowance is None:
+        return None
+    return max(0, allowance - used_plan_videos(db, user, now))
 
 
 def usable_packs(db: Session, user: User, now: datetime | None = None) -> list[PackPurchase]:

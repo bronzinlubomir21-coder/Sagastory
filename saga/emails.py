@@ -75,7 +75,11 @@ def send_email_change(db: Session, to: str, lang: str, link: str) -> None:
     send_email(db, to, translate(lang, "Confirme ta nouvelle adresse e-mail"), body + _sign(lang))
 
 
-def send_cancel_confirmation(db: Session, to: str, lang: str, end_date: str) -> None:
+def send_cancel_confirmation(db: Session, to: str, lang: str, end_date: str, trial: bool = False) -> None:
+    if trial:
+        body = translate(lang, "Bonjour,\n\nTa résiliation est bien enregistrée. Tu es en essai gratuit : tu ne seras pas prélevé. Ton essai reste actif jusqu'au {date}, puis ton compte repasse en Gratuit.\n\nSi tu reprends un abonnement plus tard, il sera payé dès le premier jour : l'essai gratuit n'est offert qu'une fois.\n\nTélécharge les vidéos que tu veux garder : elles restent disponibles 30 jours après la fin de ton essai.", date=end_date)
+        send_email(db, to, translate(lang, "Confirmation de ta résiliation"), body + _sign(lang))
+        return
     body = translate(lang, "Bonjour,\n\nTa résiliation est bien enregistrée. Ton forfait reste actif jusqu'au {date}, puis ton compte repasse en Gratuit. Aucun autre paiement ne sera prélevé.\n\nTélécharge les vidéos que tu veux garder : elles restent disponibles 30 jours après la fin de ton forfait.", date=end_date)
     send_email(db, to, translate(lang, "Confirmation de ta résiliation"), body + _sign(lang))
 

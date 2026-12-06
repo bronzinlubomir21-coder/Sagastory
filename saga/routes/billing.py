@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import PlainTextResponse
@@ -10,10 +11,11 @@ from starlette.concurrency import run_in_threadpool
 from stripe import StripeError
 
 from .. import emails
-from ..db import get_db
+from .. import settings_store as cfg
+from ..db import get_db, utcnow
 from ..models import User
-from ..plans import PACKS, PAID_PLANS, PLANS, TIERS
-from ..services import account, billing, promo
+from ..plans import PACKS, PAID_PLANS, PLANS, TIERS, trial_videos
+from ..services import account, billing, promo, registry
 from ..web import csrf_guard, fmt_date, redirect, render, require_user
 
 log = logging.getLogger("saga.billing")
@@ -26,13 +28,29 @@ def _subscribed(user: User) -> bool:
     return bool(user.stripe_subscription_id and user.sub_status in account.ACTIVE_SUB)
 
 
+PAUSED_TITLE = "Paiements momentanément indisponibles"
+PAUSED_TEXT = ("Les paiements ne sont pas accessibles momentanément suite à des problèmes techniques. "
+               "Merci de bien vouloir nous excuser pour la gêne occasionnée.")
+
+
+def payments_open() -> bool:
+    """L'admin peut mettre les nouveaux paiements en pause (les abonnements en cours continuent)."""
+    return cfg.get_bool("payments_enabled")
+
+
+def _paused(request: Request, back: str):
+    return render(request, "app/notice.html", status_code=503, title=PAUSED_TITLE, text=PAUSED_TEXT, back=back)
+
+
 @router.get("")
 def subscription_page(request: Request, db: Session = Depends(get_db), user: User = Depends(require_user)):
     return render(request, "app/subscription.html", plans=PLANS, paid_plans=PAID_PLANS, packs=PACKS,
                   tiers=TIERS, current=account.effective_plan(user).key, subscribed=_subscribed(user),
                   invoices=billing.invoices(db, user), ready=billing.configured(db),
                   partner=billing.active_partner(db, user), pack_credits=account.pack_credits(db, user),
-                  packs_owned=account.usable_packs(db, user))
+                  packs_owned=account.usable_packs(db, user), payments_on=payments_open(),
+                  in_trial=account.in_free_trial(user),
+                  trials={k: registry.trial_days(db, user, k) for k in PAID_PLANS})
 
 
 @router.get("/recap")
@@ -52,10 +70,12 @@ def recap(request: Request, plan: str = "", pack: str = "", code: str = "", db: 
     if code and not partner_offer:
         chosen, error = promo.check(db, code, user, plan)
     lang = request.state.lang
+    days = 0 if partner_offer else registry.trial_days(db, user, plan)
     return render(request, "app/recap.html", kind="plan", plan=PLANS[plan], tier=TIERS[PLANS[plan].tier],
                   code=code, promo=chosen, error=error, partner=partner_offer,
                   offer=promo.describe(chosen, plan, lang), today=promo.first_payment(chosen, plan),
-                  ready=billing.configured(db))
+                  ready=billing.configured(db), trial_days=days, trial_videos=trial_videos(plan),
+                  trial_end=utcnow() + timedelta(days=days))
 
 
 @router.post("/payer")
@@ -63,6 +83,8 @@ def pay(request: Request, plan: str = Form(""), pack: str = Form(""), code: str 
         cgv: str | None = Form(None), waiver: str | None = Form(None), db: Session = Depends(get_db),
         user: User = Depends(require_user)):
     back = f"/app/abonnement/recap?pack={pack}" if pack else f"/app/abonnement/recap?plan={plan}&code={code}"
+    if not payments_open():
+        return _paused(request, "/app/abonnement")
     if not cgv or not waiver:
         return render(request, "app/notice.html", status_code=400, title="Il manque une case",
                       text="Coche les deux cases pour continuer vers le paiement.", back=back)
@@ -107,6 +129,8 @@ def change_form(request: Request, plan: str = "", db: Session = Depends(get_db),
 def change(request: Request, plan: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
     if plan not in PAID_PLANS or not _subscribed(user):
         return redirect("/app/abonnement")
+    if not payments_open() and PLANS[plan].rank > PLANS[user.sub_plan].rank:
+        return _paused(request, "/app/abonnement")  # une hausse se paie tout de suite
     try:
         result = billing.change_plan(db, user, plan)
     except (billing.BillingError, StripeError) as exc:
@@ -129,7 +153,7 @@ def change(request: Request, plan: str = Form(""), db: Session = Depends(get_db)
 def cancel_form(request: Request, user: User = Depends(require_user)):
     if not _subscribed(user) or user.sub_cancel_at_period_end:
         return redirect("/app/abonnement")
-    return render(request, "app/cancel.html")
+    return render(request, "app/cancel.html", trial=account.in_free_trial(user))
 
 
 @router.post("/resilier")
@@ -143,7 +167,8 @@ def cancel(request: Request, db: Session = Depends(get_db), user: User = Depends
         return render(request, "app/notice.html", status_code=503, title="Résiliation impossible",
                       text="La résiliation n'a pas pu être enregistrée. Réessaie dans un instant ou écris-nous.",
                       back="/app/abonnement")
-    emails.send_cancel_confirmation(db, user.email, user.lang, fmt_date(user.sub_period_end, user.lang))
+    emails.send_cancel_confirmation(db, user.email, user.lang, fmt_date(user.sub_period_end, user.lang),
+                                    trial=account.in_free_trial(user))
     return redirect("/app/abonnement", "cancelled")
 
 

@@ -479,5 +479,21 @@
  "Voix off et musique": "Voice-over and music",
  "de voir la suite.": "the next episode.",
  "À la fin de chaque épisode, 3 idées de suite. Ta série avance dans la direction que tu veux.": "At the end of every episode, 3 ideas for what comes next. Your series goes wherever you want.",
- "Dans chaque vidéo": "In every video"
+ "Dans chaque vidéo": "In every video",
+ "Essai gratuit jusqu'au {d}": "Free trial until {d}",
+ "Vidéos restantes pendant l'essai": "Videos left during the trial",
+ "Ensuite, ton compte repasse en Gratuit. Si tu reprends un abonnement plus tard, il sera payé dès le premier jour (l'essai gratuit n'est offert qu'une fois).": "After that, your account returns to Free. If you subscribe again later, it will be paid from the first day (the free trial is offered only once).",
+ "Ton essai du forfait {plan} reste actif jusqu'au {date}.": "Your {plan} trial stays active until {date}.",
+ "Tu es en essai gratuit : tu ne seras pas prélevé.": "You are on a free trial: you will not be charged.",
+ "Essai gratuit de {n} jours": "{n}-day free trial",
+ "Pendant l'essai : {n} vidéo.": "During the trial: {n} video.",
+ "Pendant l'essai : {n} vidéos.": "During the trial: {n} videos.",
+ "Ta carte est enregistrée aujourd'hui, sans prélèvement. Le premier paiement de {amount} aura lieu le {d}, sauf si tu résilies avant.": "Your card is saved today, with no charge. The first payment of {amount} will be taken on {d}, unless you cancel before.",
+ "Essai gratuit jusqu'au {date}. Premier paiement ce jour-là, sauf si tu résilies avant.": "Free trial until {date}. First payment on that day, unless you cancel before.",
+ "Les paiements ne sont pas accessibles momentanément suite à des problèmes techniques. Merci de bien vouloir nous excuser pour la gêne occasionnée.": "Payments are temporarily unavailable due to technical problems. We apologise for the inconvenience.",
+ "Paiements momentanément indisponibles": "Payments temporarily unavailable",
+ "Résiliation enregistrée : tu ne seras pas prélevé. Ton essai reste actif jusqu'au {date}, puis ton compte repasse en Gratuit.": "Cancellation saved: you will not be charged. Your trial stays active until {date}, then your account returns to Free.",
+ "Ton abonnement en cours continue normalement.": "Your current subscription carries on as usual.",
+ "Essai gratuit réservé à un premier abonnement, une seule fois par adresse e-mail. Ta carte est enregistrée au départ ; le premier paiement a lieu à la fin de l'essai, sauf si tu résilies avant.": "Free trial for a first subscription only, once per email address. Your card is saved at the start; the first payment is taken when the trial ends, unless you cancel before.",
+ "Bonjour,\n\nTa résiliation est bien enregistrée. Tu es en essai gratuit : tu ne seras pas prélevé. Ton essai reste actif jusqu'au {date}, puis ton compte repasse en Gratuit.\n\nSi tu reprends un abonnement plus tard, il sera payé dès le premier jour : l'essai gratuit n'est offert qu'une fois.\n\nTélécharge les vidéos que tu veux garder : elles restent disponibles 30 jours après la fin de ton essai.": "Hello,\n\nYour cancellation is saved. You are on a free trial: you will not be charged. Your trial stays active until {date}, then your account returns to Free.\n\nIf you subscribe again later, it will be paid from the first day: the free trial is offered only once.\n\nDownload the videos you want to keep: they stay available for 30 days after your trial ends."
 }

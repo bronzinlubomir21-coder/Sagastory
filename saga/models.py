@@ -321,3 +321,22 @@ class OutboxEmail(Base):
     status: Mapped[str] = mapped_column(String(10), default="sent")  # sent | failed | logged
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class EmailRecord(Base):
+    """Adresses e-mail déjà inscrites, sous forme d'empreinte (jamais en clair).
+
+    Sert à redonner le même numéro client à quelqu'un qui supprime son compte puis
+    revient, et à n'offrir l'essai gratuit qu'une fois par adresse. Gardée 3 ans
+    après la suppression du dernier compte, puis effacée.
+    """
+    __tablename__ = "email_records"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    customer_no: Mapped[str] = mapped_column(String(12), index=True)
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(64))
+    signups: Mapped[int] = mapped_column(Integer, default=1)          # comptes créés avec cette adresse
+    trial_used_at: Mapped[datetime | None] = mapped_column(DateTime)  # 1er abonnement (avec ou sans essai)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime)     # dernier compte supprimé
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
