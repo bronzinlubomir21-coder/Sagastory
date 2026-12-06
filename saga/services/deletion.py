@@ -22,7 +22,9 @@ def export_data(db: Session, user: User) -> str:
     episodes = db.scalars(select(Episode).where(Episode.user_id == user.id).order_by(Episode.created_at)).all()
     data = {
         "compte": {
-            "numero_client": user.customer_no, "email": user.email, "langue": user.lang,
+            "numero_client": user.customer_no, "nom": user.last_name, "prenom": user.first_name,
+            "email": user.email, "telephone": user.phone,
+            "date_de_naissance": user.birth_date.isoformat() if user.birth_date else None, "langue": user.lang,
             "cree_le": user.created_at.isoformat() if user.created_at else None,
             "email_confirme_le": user.email_verified_at.isoformat() if user.email_verified_at else None,
             "derniere_connexion": user.last_login_at.isoformat() if user.last_login_at else None,

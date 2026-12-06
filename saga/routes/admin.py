@@ -125,7 +125,13 @@ def clients(request: Request, q: str = "", db: Session = Depends(get_db), admin:
     q = q.strip()
     if q:
         like = f"%{q.lower()}%"
-        stmt = select(User).where(or_(func.lower(User.email).like(like), User.customer_no.like(f"%{q.upper()}%"))) \
+        digits = "".join(ch for ch in q if ch.isdigit())
+        conds = [func.lower(User.email).like(like), User.customer_no.like(f"%{q.upper()}%"),
+                 func.lower(User.last_name).like(like), func.lower(User.first_name).like(like),
+                 func.lower(func.coalesce(User.first_name, "") + " " + func.coalesce(User.last_name, "")).like(like)]
+        if len(digits) >= 4:
+            conds.append(User.phone.like(f"%{digits[-9:]}%"))
+        stmt = select(User).where(or_(*conds)) \
             .order_by(User.created_at.desc()).limit(100)
     rows = db.scalars(stmt).all()
     return render(request, "admin/clients.html", rows=rows, q=q, plan_of=account.effective_plan_key)

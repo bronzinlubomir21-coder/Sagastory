@@ -81,7 +81,8 @@ def new_email() -> str:
 def signup(c, email: str | None = None, verify: bool = True) -> str:
     email = email or new_email()
     r = c.post("/fr/inscription", data={"csrf": csrf(c), "email": email, "password": PASSWORD,
-                                        "age_ok": "1", "terms_ok": "1"})
+                                        "last_name": "Dupont", "first_name": "Léa", "phone": "06 12 34 56 78",
+                                        "birth_date": "1995-04-12", "terms_ok": "1"})
     assert r.status_code == 200
     if verify:
         r = c.get(last_link(email, r"http://localhost:8000/verifier/\S+"), follow_redirects=False)

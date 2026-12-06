@@ -81,3 +81,35 @@ def session_scope():
 def create_all():
     from . import models  # noqa: F401  (enregistre les tables)
     Base.metadata.create_all(engine())
+    add_missing_columns()
+
+
+def add_missing_columns() -> list[str]:
+    """Ajoute aux tables existantes les nouvelles colonnes (toutes facultatives).
+
+    create_all crée les tables manquantes mais ne modifie pas celles qui existent déjà :
+    sans cela, une nouvelle colonne casserait le site en production.
+    """
+    from sqlalchemy import inspect, text
+    eng = engine()
+    added = []
+    insp = inspect(eng)
+    existing_tables = set(insp.get_table_names())
+    # Le site, le worker et le scheduler démarrent ensemble : « IF NOT EXISTS » (PostgreSQL)
+    # et l'erreur ignorée évitent qu'un processus plante si un autre a déjà ajouté la colonne.
+    if_not_exists = "IF NOT EXISTS " if eng.dialect.name == "postgresql" else ""
+    for table in Base.metadata.sorted_tables:
+        if table.name not in existing_tables:
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have or not col.nullable:
+                continue
+            kind = col.type.compile(dialect=eng.dialect)
+            try:
+                with eng.begin() as conn:
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN {if_not_exists}"{col.name}" {kind}'))
+                added.append(f"{table.name}.{col.name}")
+            except Exception:  # noqa: BLE001 - déjà ajoutée par un autre processus
+                pass
+    return added

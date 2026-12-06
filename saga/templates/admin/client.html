@@ -8,6 +8,9 @@
   <div class="card">
     <h2>Compte</h2>
     <dl class="facts">
+      <dt>Nom</dt><dd>{{ ((c.first_name or '') ~ ' ' ~ (c.last_name or '')).strip() or '—' }}</dd>
+      <dt>Téléphone</dt><dd>{% if c.phone %}<a href="tel:{{ c.phone }}">{{ c.phone }}</a>{% else %}—{% endif %}</dd>
+      <dt>Date de naissance</dt><dd>{{ date(c.birth_date) if c.birth_date else '—' }}</dd>
       <dt>Rôle</dt><dd>{{ c.role }}</dd>
       <dt>Inscrit le</dt><dd>{{ date(c.created_at, True) }}</dd>
       <dt>Dernière connexion</dt><dd>{{ date(c.last_login_at, True) or '—' }}</dd>

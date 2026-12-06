@@ -43,7 +43,8 @@ def test_signup_requires_age_and_terms(client):
 def test_signup_existing_email_sends_notice_not_error(client):
     email = signup(client, verify=False)
     r = client.post("/fr/inscription", data={"csrf": csrf(client), "email": email, "password": PASSWORD,
-                                             "age_ok": "1", "terms_ok": "1"})
+                                             "last_name": "Dupont", "first_name": "Léa",
+                                             "birth_date": "1995-04-12", "terms_ok": "1"})
     assert r.status_code == 200  # même réponse : on ne révèle pas que le compte existe
     assert last_link(email, r"http://localhost:8000/fr/connexion")
 
@@ -98,3 +99,59 @@ def test_admin_setup_then_2fa_required(client):
 def test_client_cannot_open_admin(client):
     signup(client)
     assert client.get("/admin").status_code == 404
+
+
+def test_signup_asks_identity_and_checks_age(client):
+    from datetime import date
+
+    from saga.services import profile
+    page = client.get("/fr/inscription").text
+    for field in ("last_name", "first_name", "email", "phone", "birth_date", "password"):
+        assert f'name="{field}"' in page, field
+    base = {"csrf": csrf(client), "email": new_email(), "password": PASSWORD, "last_name": "Dupont",
+            "first_name": "Léa", "phone": "", "birth_date": "1995-04-12", "terms_ok": "1"}
+    # trop jeune
+    young = date.today().replace(year=date.today().year - 10).isoformat()
+    r = client.post("/fr/inscription", data={**base, "birth_date": young})
+    assert r.status_code == 400 and "au moins 15 ans" in r.text
+    assert user_by_email(base["email"]) is None
+    # nom manquant, téléphone faux : erreurs et champs déjà remplis gardés
+    r = client.post("/fr/inscription", data={**base, "last_name": "", "phone": "abc"})
+    assert r.status_code == 400 and "Indique ton nom" in r.text and "Numéro de téléphone invalide" in r.text
+    assert 'value="Léa"' in r.text
+    # téléphone facultatif : inscription réussie sans
+    r = client.post("/fr/inscription", data=base)
+    assert r.status_code == 200
+    u = user_by_email(base["email"])
+    assert (u.last_name, u.first_name, u.phone, u.birth_date) == ("Dupont", "Léa", None, date(1995, 4, 12))
+    # avec téléphone : gardé sous forme normalisée
+    email = signup(client)
+    assert user_by_email(email).phone == "0612345678"
+    assert profile.clean_phone("+33 6 12 34 56 78") == "+33612345678"
+    assert profile.clean_name("Jean-Pierre O'Neil") == "Jean-Pierre O'Neil"
+    assert profile.clean_name("Robert1") is None
+    assert profile.age_on(date(2000, 12, 31), date(2015, 12, 30)) == 14
+
+
+def test_client_can_edit_details(client):
+    email = signup(client)
+    r = client.post("/app/compte/infos", data={"csrf": csrf(client), "last_name": "Martin", "first_name": "Zoé",
+                                                "phone": "", "birth_date": "1990-01-02"}, follow_redirects=False)
+    assert r.status_code == 303
+    u = user_by_email(email)
+    assert (u.last_name, u.first_name, u.phone) == ("Martin", "Zoé", None)
+    assert "Martin" in client.get("/app/compte").text
+    export = client.get("/app/compte/export").text
+    assert '"nom": "Martin"' in export and '"date_de_naissance": "1990-01-02"' in export
+
+
+def test_new_columns_are_added_to_an_existing_table():
+    from sqlalchemy import inspect, text
+
+    from saga.db import add_missing_columns, engine
+    with engine().begin() as conn:
+        conn.execute(text('ALTER TABLE users DROP COLUMN phone'))
+    assert "phone" not in {c["name"] for c in inspect(engine()).get_columns("users")}
+    assert "users.phone" in add_missing_columns()
+    assert "phone" in {c["name"] for c in inspect(engine()).get_columns("users")}
+    assert add_missing_columns() == []

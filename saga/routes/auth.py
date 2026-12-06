@@ -24,7 +24,7 @@ from ..i18n import UI_LANGS
 from ..models import User, UserSession
 from ..security import (LANG_COOKIE, decrypt, encrypt, hash_ip, hash_password, password_problem,
                         verify_password)
-from ..services import account, deletion, tokens
+from ..services import account, deletion, profile, tokens
 from ..web import (LoginRequired, client_ip, cookie_secure, csrf_guard, end_session, optional_user,
                    redirect, render, require_user, safe_next, start_session)
 
@@ -67,23 +67,39 @@ def signup_form(request: Request, lang: str, db: Session = Depends(get_db),
     check_lang(lang)
     if user:
         return redirect("/app")
-    return render(request, "auth/signup.html", min_age=cfg.get_int("min_age", db), errors={}, email="")
+    return render(request, "auth/signup.html", min_age=cfg.get_int("min_age", db), errors={}, form={})
 
 
 @router.post("/{lang}/inscription")
 def signup(request: Request, lang: str, email: str = Form(""), password: str = Form(""),
-           age_ok: str | None = Form(None), terms_ok: str | None = Form(None), db: Session = Depends(get_db)):
+           last_name: str = Form(""), first_name: str = Form(""), phone: str = Form(""),
+           birth_date: str = Form(""), terms_ok: str | None = Form(None), db: Session = Depends(get_db)):
     check_lang(lang)
     email = email.strip().lower()
     min_age = cfg.get_int("min_age", db)
     errors: dict[str, str] = {}
+    form = {"last_name": last_name.strip()[:80], "first_name": first_name.strip()[:80], "email": email,
+            "phone": phone.strip()[:30], "birth_date": birth_date.strip()[:10]}
+    last, first = profile.clean_name(last_name), profile.clean_name(first_name)
+    if not last:
+        errors["last_name"] = "Indique ton nom (lettres, espaces, tirets ou apostrophes)."
+    if not first:
+        errors["first_name"] = "Indique ton prénom (lettres, espaces, tirets ou apostrophes)."
     if not EMAIL_RE.match(email) or len(email) > 255:
         errors["email"] = "Adresse e-mail invalide."
+    tel = profile.clean_phone(phone)
+    if tel is None:
+        errors["phone"] = "Numéro de téléphone invalide (par exemple 06 12 34 56 78 ou +33 6 12 34 56 78)."
+    born = profile.parse_birth_date(birth_date)
+    if born is None:
+        errors["birth_date"] = "Indique ta date de naissance."
+    elif profile.age_on(born) < min_age:
+        errors["birth_date"] = "L'inscription est réservée aux personnes d'au moins {age} ans."
+    elif profile.age_on(born) > 120:
+        errors["birth_date"] = "Vérifie ta date de naissance."
     problem = password_problem(password)
     if problem:
         errors["password"] = PASSWORD_ERRORS[problem]
-    if not age_ok:
-        errors["age"] = "L'inscription est réservée aux personnes d'au moins {age} ans."
     if not terms_ok:
         errors["terms"] = "Merci d'accepter les conditions d'utilisation."
     ip = _ip(request)
@@ -96,7 +112,7 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
                 select(User.id).where(User.email == email)):
             errors["email"] = "Trop de comptes ont été créés depuis cette connexion. Écris-nous si besoin."
     if errors:
-        return render(request, "auth/signup.html", status_code=400, min_age=min_age, errors=errors, email=email)
+        return render(request, "auth/signup.html", status_code=400, min_age=min_age, errors=errors, form=form)
 
     existing = db.scalar(select(User).where(User.email == email))
     if existing:
@@ -104,7 +120,8 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
                                    f"{base_url()}/{existing.lang}/mot-de-passe-oublie")
     else:
         user = User(customer_no=account.new_customer_no(db), email=email, password_hash=hash_password(password),
-                    lang=lang, signup_ip_hash=ip)
+                    lang=lang, signup_ip_hash=ip, last_name=last, first_name=first, phone=tel or None,
+                    birth_date=born)
         db.add(user)
         db.commit()
         token = tokens.issue(db, user, "verify")

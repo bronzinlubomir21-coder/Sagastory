@@ -19,7 +19,7 @@ from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
 from ..plans import DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICES
 from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
-from ..services import account, billing, deletion, stories, tokens
+from ..services import account, billing, deletion, profile, stories, tokens
 from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
 from .auth import EMAIL_RE, PASSWORD_ERRORS
 
@@ -305,12 +305,36 @@ def thumbnail(episode_id: int, db: Session = Depends(get_db), user: User = Depen
 
 def _account(request: Request, db: Session, user: User, errors: dict | None = None, status: int = 200):
     return render(request, "app/account.html", status_code=status, errors=errors or {},
-                  q=quota_view(db, user), plans=PLANS, packs=PACKS)
+                  q=quota_view(db, user), plans=PLANS, packs=PACKS, min_age=cfg.get_int("min_age", db))
 
 
 @router.get("/compte")
 def account_page(request: Request, db: Session = Depends(get_db), user: User = Depends(require_user)):
     return _account(request, db, user)
+
+
+@router.post("/compte/infos")
+def account_profile(request: Request, last_name: str = Form(""), first_name: str = Form(""),
+                    phone: str = Form(""), birth_date: str = Form(""), db: Session = Depends(get_db),
+                    user: User = Depends(require_user)):
+    last, first = profile.clean_name(last_name), profile.clean_name(first_name)
+    tel = profile.clean_phone(phone)
+    born = profile.parse_birth_date(birth_date)
+    min_age = cfg.get_int("min_age", db)
+    error = None
+    if not last or not first:
+        error = "Indique ton nom et ton prénom (lettres, espaces, tirets ou apostrophes)."
+    elif tel is None:
+        error = "Numéro de téléphone invalide (par exemple 06 12 34 56 78 ou +33 6 12 34 56 78)."
+    elif born is None or profile.age_on(born) > 120:
+        error = "Indique ta date de naissance."
+    elif profile.age_on(born) < min_age and not user.is_admin:
+        error = "L'inscription est réservée aux personnes d'au moins {age} ans."
+    if error:
+        return _account(request, db, user, {"profile": error}, 400)
+    user.last_name, user.first_name, user.phone, user.birth_date = last, first, tel or None, born
+    db.commit()
+    return redirect("/app/compte", "saved")
 
 
 @router.post("/compte/email")

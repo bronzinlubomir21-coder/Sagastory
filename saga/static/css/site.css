@@ -149,7 +149,7 @@ details.card[open] > summary { margin-bottom: 1rem; }
 .form { display: grid; gap: .9rem; }
 .form label { display: grid; gap: .35rem; font-weight: 600; font-size: .95rem; }
 .form label small { font-weight: 400; }
-input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
+input[type=text], input[type=email], input[type=tel], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
   width: 100%; font: 16px/1.4 var(--font); color: var(--text); background: var(--bg-2);
   border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .7rem .8rem;
 }
@@ -159,6 +159,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .check input { margin-top: .3rem; accent-color: var(--accent); width: 1.1rem; height: 1.1rem; flex: none; }
 .hint { color: var(--muted); font-size: .88rem; margin: -.4rem 0 0; }
 .field-error { color: var(--danger); font-size: .88rem; margin: -.5rem 0 0; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .9rem; }
+.form-row > div { display: grid; gap: .9rem; align-content: start; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .9rem; align-items: end; }
 .inline { display: inline-flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .inline input, .inline select { width: auto; }

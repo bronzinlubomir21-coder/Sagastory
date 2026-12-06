@@ -1,9 +1,9 @@
 """Tables de la base. Toutes les dates sont en UTC (sans fuseau)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text,
+from sqlalchemy import (Boolean, Date, DateTime, ForeignKey, Integer, String, Text,
                         UniqueConstraint, Float)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -17,6 +17,11 @@ class User(Base):
     customer_no: Mapped[str] = mapped_column(String(12), unique=True, index=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Identité (demandée à l'inscription ; vide pour les comptes créés avant)
+    first_name: Mapped[str | None] = mapped_column(String(80))
+    last_name: Mapped[str | None] = mapped_column(String(80))
+    phone: Mapped[str | None] = mapped_column(String(20))
+    birth_date: Mapped[date | None] = mapped_column(Date)
     role: Mapped[str] = mapped_column(String(10), default="user")  # user | admin
     lang: Mapped[str] = mapped_column(String(5), default="fr")
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime)

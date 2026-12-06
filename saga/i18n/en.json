@@ -431,5 +431,18 @@
  "à confirmer": "to be confirmed",
  "Le site est en construction : les inscriptions ne sont pas encore ouvertes. Reviens bientôt !": "The site is under construction: sign-ups are not open yet. Come back soon!",
  "Inscription": "Sign up",
- "Ajouter le code sur ce téléphone": "Add the code on this phone"
+ "Ajouter le code sur ce téléphone": "Add the code on this phone",
+ "Nom": "Last name",
+ "Prénom": "First name",
+ "Numéro de téléphone": "Phone number",
+ "(facultatif)": "(optional)",
+ "Date de naissance": "Date of birth",
+ "Mes informations": "My details",
+ "SagaStory est réservé aux personnes d'au moins {age} ans.": "SagaStory is for people aged {age} and over.",
+ "Indique ton nom (lettres, espaces, tirets ou apostrophes).": "Enter your last name (letters, spaces, hyphens or apostrophes).",
+ "Indique ton prénom (lettres, espaces, tirets ou apostrophes).": "Enter your first name (letters, spaces, hyphens or apostrophes).",
+ "Indique ton nom et ton prénom (lettres, espaces, tirets ou apostrophes).": "Enter your first and last name (letters, spaces, hyphens or apostrophes).",
+ "Numéro de téléphone invalide (par exemple 06 12 34 56 78 ou +33 6 12 34 56 78).": "Invalid phone number (for example +44 7700 900123).",
+ "Indique ta date de naissance.": "Enter your date of birth.",
+ "Vérifie ta date de naissance.": "Check your date of birth."
 }

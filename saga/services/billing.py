@@ -123,9 +123,14 @@ def setup_stripe(db: Session) -> list[str]:
 def ensure_customer(db: Session, user: User) -> str:
     if user.stripe_customer_id:
         return user.stripe_customer_id
-    customer = client(db).v1.customers.create({
-        "email": user.email, "preferred_locales": [user.lang],
-        "metadata": {"customer_no": user.customer_no, "user_id": str(user.id)}})
+    params = {"email": user.email, "preferred_locales": [user.lang],
+              "metadata": {"customer_no": user.customer_no, "user_id": str(user.id)}}
+    name = " ".join(p for p in (user.first_name, user.last_name) if p)
+    if name:
+        params["name"] = name  # affiché sur les factures
+    if user.phone:
+        params["phone"] = user.phone
+    customer = client(db).v1.customers.create(params)
     user.stripe_customer_id = customer.id
     db.commit()
     return customer.id

@@ -7,14 +7,30 @@
   <p class="muted">{{ _("Gratuit, sans carte bancaire : 1 vidéo par mois.") }}</p>
   <form method="post" class="form" novalidate>
     {{ m.csrf_field() }}
+    <div class="form-row">
+      <div>
+        <label>{{ _("Nom") }}
+          <input type="text" name="last_name" value="{{ form.get('last_name', '') }}" required autocomplete="family-name" maxlength="80"></label>
+        {{ m.err(errors, 'last_name') }}
+      </div>
+      <div>
+        <label>{{ _("Prénom") }}
+          <input type="text" name="first_name" value="{{ form.get('first_name', '') }}" required autocomplete="given-name" maxlength="80"></label>
+        {{ m.err(errors, 'first_name') }}
+      </div>
+    </div>
     <label>{{ _("Adresse e-mail") }}
-      <input type="email" name="email" value="{{ email }}" required autocomplete="email" maxlength="255"></label>
+      <input type="email" name="email" value="{{ form.get('email', '') }}" required autocomplete="email" maxlength="255"></label>
     {{ m.err(errors, 'email') }}
+    <label>{{ _("Numéro de téléphone") }} <span class="muted small">{{ _("(facultatif)") }}</span>
+      <input type="tel" name="phone" value="{{ form.get('phone', '') }}" autocomplete="tel" inputmode="tel" maxlength="30"></label>
+    {{ m.err(errors, 'phone') }}
+    <label>{{ _("Date de naissance") }}
+      <input type="date" name="birth_date" value="{{ form.get('birth_date', '') }}" required autocomplete="bday" max="{{ now.date().isoformat() }}"></label>
+    {% if errors.get('birth_date') %}<p class="field-error">{{ _(errors['birth_date'], age=min_age) }}</p>{% else %}<p class="hint">{{ _("SagaStory est réservé aux personnes d'au moins {age} ans.", age=min_age) }}</p>{% endif %}
     <label>{{ _("Mot de passe (10 caractères minimum)") }}
       <input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
     {{ m.err(errors, 'password') }}
-    <label class="check"><input type="checkbox" name="age_ok" value="1"> {{ _("J'ai au moins {age} ans.", age=min_age) }}</label>
-    {% if errors.get('age') %}<p class="field-error">{{ _(errors['age'], age=min_age) }}</p>{% endif %}
     <label class="check"><input type="checkbox" name="terms_ok" value="1">
       <span>{{ _("J'accepte les <a href=\"{cgu}\">conditions d'utilisation</a> et j'ai lu la <a href=\"{privacy}\">politique de confidentialité</a>.", cgu='/' ~ lang ~ '/cgu', privacy='/' ~ lang ~ '/confidentialite')|safe }}</span></label>
     {{ m.err(errors, 'terms') }}

@@ -21,7 +21,8 @@ def test_closed_site_shows_coming_soon(client):
         # une inscription envoyée quand même est refusée : aucun compte créé
         from tests.conftest import csrf, user_by_email
         r = client.post("/fr/inscription", data={"csrf": csrf(client), "email": "ferme@example.com",
-                                                  "password": "motdepasse-solide", "age_ok": "1",
+                                                  "password": "motdepasse-solide", "last_name": "Dupont",
+                                                  "first_name": "Léa", "birth_date": "1995-04-12",
                                                   "cgu": "1"})
         assert "en construction" in r.text
         assert user_by_email("ferme@example.com") is None
