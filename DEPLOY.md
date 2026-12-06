@@ -1,6 +1,6 @@
 # Mettre SagaStory en ligne
 
-SagaStory tourne dans Docker : le site (`web`), le fabricant de vidéos (`worker`),
+SagaStory tourne dans Docker : le site (`sagastory-web`), le HTTPS (`caddy`), le fabricant de vidéos (`worker`),
 les tâches automatiques (`scheduler`), PostgreSQL et Redis. Le site ne répond que
 sous le nom de domaine de `BASE_URL` (sagastory.fr) : il refuse tout autre nom.
 
@@ -15,12 +15,12 @@ Le projet s'installe avec le gestionnaire Docker de Hostinger, depuis ce dépôt
 (branche `master`, gardée identique à `main`). Variables à donner au projet, jamais
 dans Git : `SECRET_KEY`, `POSTGRES_PASSWORD`, `SETUP_TOKEN` (valeurs au hasard).
 
-## 3. HTTPS avec le Caddy de GangScan
+## 3. HTTPS
 
-Le serveur a déjà un Caddy (projet `gangscan`, dépôt Vulnerabilite) qui tient les ports
-80 et 443. Il a un bloc à part pour sagastory.fr et rejoint le réseau Docker `edge`,
-où le site SagaStory s'appelle `sagastory-web` (jamais `web`, déjà pris par GangScan). Installer `gangscan` d'abord (il crée
-le réseau `edge`), puis `sagastory`. Caddy obtient tout seul le certificat HTTPS.
+Le service `caddy` du projet tient les ports 80 et 443 et obtient tout seul le
+certificat HTTPS de sagastory.fr (Let's Encrypt). Sa configuration est dans
+`Caddyfile` ; www.sagastory.fr renvoie vers sagastory.fr. Aucun autre projet du
+serveur ne doit utiliser les ports 80 et 443.
 
 ## 4. Site fermé au départ
 

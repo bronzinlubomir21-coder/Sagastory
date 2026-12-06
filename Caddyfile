@@ -1,0 +1,13 @@
+# HTTPS automatique (Let's Encrypt) pour sagastory.fr, puis envoi vers le site.
+sagastory.fr {
+	encode gzip
+	request_body {
+		max_size 2MB
+	}
+	reverse_proxy sagastory-web:8000
+}
+
+# www.sagastory.fr -> sagastory.fr
+www.sagastory.fr {
+	redir https://sagastory.fr{uri} permanent
+}
