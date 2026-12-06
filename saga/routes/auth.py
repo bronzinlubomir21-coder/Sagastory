@@ -303,20 +303,26 @@ def _admin_pending(request: Request, user: User | None) -> User:
     return user
 
 
+def _otp_uri(secret: str, email: str) -> str:
+    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="SagaStory")
+
+
 @router.get("/admin/2fa")
 def twofa_page(request: Request, db: Session = Depends(get_db), user: User | None = Depends(optional_user)):
     user = _admin_pending(request, user)
     if request.state.session.twofa_ok:
         return redirect("/admin")
-    secret = qr = None
+    secret = qr = uri = None
     if not user.totp_enabled:
         secret = decrypt(user.totp_secret_enc) if user.totp_secret_enc else None
         if not secret:
             secret = pyotp.random_base32()
             user.totp_secret_enc = encrypt(secret)
             db.commit()
-        qr = _qr(pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="SagaStory"))
-    return render(request, "auth/twofa.html", enrolling=not user.totp_enabled, secret=secret, qr=qr, error=None)
+        uri = _otp_uri(secret, user.email)
+        qr = _qr(uri)
+    return render(request, "auth/twofa.html", enrolling=not user.totp_enabled, secret=secret, qr=qr,
+                  otp_uri=uri, error=None)
 
 
 @router.post("/admin/2fa")
@@ -335,10 +341,10 @@ def twofa_check(request: Request, code: str = Form(""), db: Session = Depends(ge
         if step is None or (user.totp_last_step is not None and step <= user.totp_last_step):
             error = "Code incorrect. Vérifie l'heure de ton téléphone et réessaie."
     if error:
-        qr = _qr(pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="SagaStory")) \
-            if enrolling and secret else None
+        uri = _otp_uri(secret, user.email) if enrolling and secret else None
         return render(request, "auth/twofa.html", status_code=400, enrolling=enrolling,
-                      secret=secret if enrolling else None, qr=qr, error=error)
+                      secret=secret if enrolling else None, qr=_qr(uri) if uri else None, otp_uri=uri,
+                      error=error)
     user.totp_last_step = step
     if enrolling:
         user.totp_enabled = True

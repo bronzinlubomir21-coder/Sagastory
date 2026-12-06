@@ -347,6 +347,8 @@ td form { display: inline; }
 .soon { justify-content: center; }
 .soon-in { text-align: center; padding-top: 4rem; padding-bottom: 4rem; }
 .soon-in .logo { justify-content: center; font-size: 1.6rem; margin-bottom: 2rem; }
+.soon-in .soon-actions { justify-content: center; margin: 1.5rem 0; }
+.soon-in .notice { text-align: left; }
 .soon-in .langs { justify-content: center; margin-top: 2rem; }
 .site-access { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: center; justify-content: space-between; }
 .site-access p { margin: 0; }

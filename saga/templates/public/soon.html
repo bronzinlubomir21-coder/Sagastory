@@ -14,7 +14,9 @@
     <p class="logo"><img src="{{ static('img/logo.svg') }}" alt="" width="40" height="40"><span>Saga<b>Story</b></span></p>
     <h1>{{ _("Bientôt disponible") }}</h1>
     <p class="lead">{{ _("Ton idée en une phrase. Une série en épisodes.") }}</p>
+    {% if signup_closed %}<p class="notice notice-warn" role="status">{{ _("Le site est en construction : les inscriptions ne sont pas encore ouvertes. Reviens bientôt !") }}</p>{% endif %}
     <p class="muted">{{ _("SagaStory écrit l'histoire, crée les images, enregistre la voix et monte une vidéo verticale prête pour TikTok. À la fin de chaque épisode, tu choisis la suite parmi 3 idées.") }}</p>
+    <p class="actions soon-actions"><a class="btn" href="/{{ lang }}/connexion">{{ _("Connexion") }}</a><a class="btn btn-ghost" href="/{{ lang }}/inscription">{{ _("Inscription") }}</a></p>
     <p class="muted small">{{ _("Une question ?") }} <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
     <p class="langs">{% for code, name in ui_langs.items() %}{% if code == lang %}<strong>{{ name }}</strong>{% else %}<a href="/langue/{{ code }}?next=/{{ code }}/" hreflang="{{ code }}" lang="{{ code }}">{{ name }}</a>{% endif %}{% endfor %}</p>
   </main>

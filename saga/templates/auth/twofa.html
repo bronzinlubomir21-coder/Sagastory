@@ -6,10 +6,11 @@
   <h1>Double vérification</h1>
   {% if enrolling %}
     <ol class="numbered">
-      <li>Sur ton iPhone, ouvre <strong>Réglages ▸ Mots de passe</strong> (ou l'app Google Authenticator).</li>
-      <li>Ajoute un code de validation : scanne ce QR code, ou saisis la clé à la main.</li>
-      <li>Tape ci-dessous le code à 6 chiffres affiché.</li>
+      <li>Sur ce téléphone, touche le bouton ci-dessous : l'iPhone propose d'ajouter le code de validation (app Mots de passe ou app d'authentification).</li>
+      <li>Sinon, depuis un autre appareil : scanne le QR code, ou saisis la clé à la main.</li>
+      <li>Reviens ici et tape le code à 6 chiffres affiché.</li>
     </ol>
+    {% if otp_uri %}<p class="center"><a class="btn btn-block" href="{{ otp_uri }}">Ajouter le code sur ce téléphone</a></p>{% endif %}
     {% if qr %}<p class="center"><img class="qr" src="{{ qr }}" alt="QR code de la double vérification" width="200" height="200"></p>{% endif %}
     <p class="center"><code class="secret">{{ secret }}</code></p>
   {% else %}

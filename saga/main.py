@@ -91,7 +91,9 @@ def create_app() -> FastAPI:
 
         if not always_open(path) and not cfg.get_bool("site_public") \
                 and not await run_in_threadpool(_viewer_is_admin, request):
-            response = render(request, "public/soon.html")
+            parts = path.strip("/").split("/")
+            signup = len(parts) == 2 and parts[0] in UI_LANGS and parts[1] == "inscription"
+            response = render(request, "public/soon.html", signup_closed=signup)
         else:
             response = await call_next(request)
 
