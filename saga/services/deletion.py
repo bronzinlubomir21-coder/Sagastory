@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..emails import send_email
 from ..i18n import translate
-from ..models import Donation, Episode, User
+from ..models import Donation, Episode, StoryShare, User
 from . import billing, registry, stories
 
 
@@ -49,6 +49,18 @@ def export_data(db: Session, user: User) -> str:
              "effacee_le": e.expires_at.isoformat() if e.expires_at else None}
             for e in episodes
         ],
+        "partages": {
+            "projets_que_je_partage": [
+                {"histoire": st.title, "avec": "équipe SagaStory" if sh.user.is_admin else sh.user.customer_no,
+                 "depuis": sh.created_at.isoformat() if sh.created_at else None}
+                for st in user.stories for sh in st.shares
+            ],
+            "projets_partages_avec_moi": [
+                {"histoire": sh.story.title, "depuis": sh.created_at.isoformat() if sh.created_at else None}
+                for sh in db.scalars(select(StoryShare).where(StoryShare.user_id == user.id)
+                                     .order_by(StoryShare.created_at)).all()
+            ],
+        },
         "dons": [
             {"montant_euros": d.amount_cents / 100, "le": d.created_at.isoformat() if d.created_at else None}
             for d in db.scalars(select(Donation).where(Donation.user_id == user.id)

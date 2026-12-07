@@ -77,6 +77,42 @@
     </ul>
   {% endif %}
 
+  {% if share %}
+  <section class="share-box">
+    <h2>{{ _("Partager ce projet") }}</h2>
+    {% if share.admin %}
+      <p class="muted small">{{ _("Tes partenaires pourront regarder et télécharger les vidéos de ce projet, y compris les prochains épisodes. Rien n'est copié : les vidéos ne prennent aucune place dans leur espace.") }}</p>
+    {% else %}
+      <p class="muted small">{{ _("L'équipe SagaStory pourra regarder et télécharger les vidéos de ce projet, y compris les prochains épisodes. Rien n'est copié : les vidéos restent dans ton espace et ne comptent qu'une seule fois.") }}</p>
+    {% endif %}
+    {% if share.current %}
+      <ul class="share-list">
+        {% for r in share.current %}
+          <li><span>{% if share.admin %}{{ _("Partagé avec {name}", name=r.name) }}{% else %}{{ _("Partagé avec l'équipe SagaStory") }}{% endif %}</span>
+            <form method="post" action="/app/histoire/{{ story.id }}/partage/{{ r.id }}/arreter">{{ m.csrf_field() }}<input type="hidden" name="back" value="{{ ep.id }}"><button class="link small" type="submit">{{ _("Arrêter le partage") }}</button></form></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if share.admin %}
+      {% if share.choices %}
+        <form method="post" action="/app/histoire/{{ story.id }}/partager" class="share-form">
+          {{ m.csrf_field() }}<input type="hidden" name="back" value="{{ ep.id }}">
+          <label class="small">{{ _("Partenaire") }}
+            <select name="to">{% for u in share.choices %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></label>
+          <button class="btn btn-sm" type="submit">{{ _("Partager") }}</button>
+        </form>
+      {% elif not share.current %}
+        <p class="small muted">{{ _("Aucun partenaire actif pour le moment : ajoute-en dans Admin ▸ Partenaires.") }}</p>
+      {% endif %}
+    {% elif share.choices and not share.current %}
+      <form method="post" action="/app/histoire/{{ story.id }}/partager">
+        {{ m.csrf_field() }}<input type="hidden" name="back" value="{{ ep.id }}">
+        <button class="btn btn-sm" type="submit">{{ _("Partager avec l'équipe SagaStory") }}</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
   {% if not ep.in_progress %}
   <details class="danger-zone">
     <summary>{{ _("Supprimer cet épisode") }}</summary>

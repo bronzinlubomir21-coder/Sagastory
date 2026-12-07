@@ -30,7 +30,7 @@
     <article class="story">
       <header class="story-head">
         <h2>{{ story.title or _("Histoire sans titre") }}</h2>
-        <p class="muted small">{{ genre_name(story.genre) }} · {{ story.language|upper }} · {% if story.single %}{{ _("Vidéo seule") }}{% else %}{{ _("{n} épisode(s)", n=story.episodes|length) }}{% if story.episodes|selectattr('final')|selectattr('status', 'equalto', 'done')|list %} · {{ _("terminée") }}{% endif %}{% endif %}</p>
+        <p class="muted small">{{ genre_name(story.genre) }} · {{ story.language|upper }} · {% if story.single %}{{ _("Vidéo seule") }}{% else %}{{ _("{n} épisode(s)", n=story.episodes|length) }}{% if story.episodes|selectattr('final')|selectattr('status', 'equalto', 'done')|list %} · {{ _("terminée") }}{% endif %}{% endif %}{% if shared_out.get(story.id) %} · <span class="shared-tag">{% if user.is_admin %}{{ _("partagé avec {n} partenaire(s)", n=shared_out[story.id]|length) }}{% else %}{{ _("partagé avec l'équipe SagaStory") }}{% endif %}</span>{% endif %}</p>
       </header>
       {% if story.summary %}<p class="summary">{{ story.summary }}</p>{% endif %}
       <ul class="episodes">
@@ -54,5 +54,30 @@
       </details>
     </article>
   {% endfor %}
+
+  {% if received %}
+    <h2 class="pad-top" id="partages">{{ _("Projets partagés avec moi") }}</h2>
+    <p class="muted small">{{ _("Ils ne prennent aucune place dans ton espace : les vidéos restent chez la personne qui les a créées.") }}</p>
+    {% for story in received %}
+      <article class="story story-shared">
+        <header class="story-head">
+          <h3>{{ story.title or _("Histoire sans titre") }}</h3>
+          <p class="muted small">{% if story.user.is_admin %}{{ _("Partagé par l'équipe SagaStory") }}{% else %}{{ _("Partagé par {name}", name=from_names[story.id]) }}{% endif %} · {{ genre_name(story.genre) }} · {{ story.language|upper }}{% if story.single %} · {{ _("Vidéo seule") }}{% endif %}</p>
+        </header>
+        <ul class="episodes">
+          {% for ep in story.episodes if ep.status == 'done' %}
+            <li><a class="ep ep-done" href="/app/partage/{{ story.id }}?ep={{ ep.id }}">
+              {% if ep.thumb_path %}<img src="/app/miniature/{{ ep.id }}.jpg" alt="" loading="lazy" width="72" height="128">{% else %}<span class="ep-ph"></span>{% endif %}
+              <span class="ep-n">#{{ ep.number }}</span>
+              <span class="ep-t">{{ ep.title or _("Épisode {n}", n=ep.number) }}</span>
+              {% if ep.final %}<span class="badge">{{ _("Fin") }}</span>{% endif %}
+              {% if ep.expires_at %}<span class="ep-exp small">{{ _("Effacée le {date}", date=date(ep.expires_at)) }}</span>{% endif %}
+            </a></li>
+          {% endfor %}
+        </ul>
+        <form method="post" action="/app/partage/{{ story.id }}/retirer">{{ m.csrf_field() }}<button class="link small" type="submit">{{ _("Retirer de ma liste") }}</button></form>
+      </article>
+    {% endfor %}
+  {% endif %}
 </section>
 {% endblock %}

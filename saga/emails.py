@@ -75,6 +75,11 @@ def send_access_granted(db: Session, to: str, lang: str, link: str) -> None:
     send_email(db, to, translate(lang, "Ton accès à SagaStory est ouvert"), body + _sign(lang))
 
 
+def send_shared(db: Session, to: str, lang: str, who: str, title: str, link: str) -> None:
+    body = translate(lang, "Bonjour,\n\n{who} a partagé un projet avec toi : « {title} ». Pour regarder ou télécharger ses vidéos, ouvre ce lien :\n{link}\n\nCe projet ne prend pas de place dans ton espace : les vidéos restent chez la personne qui les a créées.", who=who, title=title, link=link)
+    send_email(db, to, translate(lang, "Un projet a été partagé avec toi"), body + _sign(lang))
+
+
 def send_reset(db: Session, to: str, lang: str, link: str) -> None:
     body = translate(lang, "Bonjour,\n\nPour choisir un nouveau mot de passe, ouvre ce lien :\n{link}\n\nIl est valable 1 heure. Si tu n'as rien demandé, ignore ce message : ton mot de passe ne change pas.", link=link)
     send_email(db, to, translate(lang, "Nouveau mot de passe"), body + _sign(lang))

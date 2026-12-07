@@ -139,6 +139,23 @@ class Story(Base):
     user: Mapped[User] = relationship(back_populates="stories")
     episodes: Mapped[list["Episode"]] = relationship(back_populates="story", cascade="all, delete-orphan",
                                                      order_by="Episode.number", passive_deletes=True)
+    shares: Mapped[list["StoryShare"]] = relationship(back_populates="story", cascade="all, delete-orphan",
+                                                      order_by="StoryShare.id", passive_deletes=True)
+
+
+class StoryShare(Base):
+    """Projet partagé entre l'admin et un partenaire. Rien n'est copié : les vidéos restent
+    chez celui qui les a créées et ne comptent qu'une fois, dans son espace à lui."""
+    __tablename__ = "story_shares"
+    __table_args__ = (UniqueConstraint("story_id", "user_id", name="uq_story_share"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)  # qui reçoit
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    story: Mapped[Story] = relationship(back_populates="shares")
+    user: Mapped[User] = relationship()
 
 
 class VideoUsage(Base):

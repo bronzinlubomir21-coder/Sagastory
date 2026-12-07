@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ story.title or _("Projet partagé") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <p class="eyebrow"><a href="/app#partages">{{ _("Projets partagés avec moi") }}</a> · {{ genre_name(story.genre) }}</p>
+  <h1>{{ story.title or _("Histoire sans titre") }}</h1>
+  <p class="muted">{% if story.user.is_admin %}{{ _("Partagé par l'équipe SagaStory") }}{% else %}{{ _("Partagé par {name}", name=who) }}{% endif %} · {% if story.single %}{{ _("Vidéo seule") }}{% else %}{{ _("Épisode {n}", n=ep.number) }}{% if ep.final %} · {{ _("épisode final") }}{% endif %}{% if ep.title %} · {{ ep.title }}{% endif %}{% endif %}</p>
+
+  <div class="player">
+    <video src="/app/video/{{ ep.id }}.mp4" poster="/app/miniature/{{ ep.id }}.jpg" controls playsinline preload="metadata"></video>
+  </div>
+  <div class="save">
+    <button class="btn btn-lg btn-block" type="button" data-share-video="/app/video/{{ ep.id }}.mp4" data-name="sagastory-{{ ep.id }}.mp4"
+            data-label-loading="{{ _('Préparation…') }}" data-label-ready="{{ _('Enregistrer la vidéo') }}" hidden>{{ _("Enregistrer la vidéo") }}</button>
+    <a class="btn btn-ghost btn-block" href="/app/video/{{ ep.id }}/telecharger" download>{{ _("Télécharger") }}</a>
+    {% if ep.expires_at %}<p class="notice notice-warn small">{{ _("Cette vidéo sera effacée le {date}. Télécharge-la avant.", date=date(ep.expires_at)) }}</p>{% endif %}
+  </div>
+  <p class="notice small">{{ _("Ce projet ne prend aucune place dans ton espace : les vidéos restent chez la personne qui les a créées. Si elle les supprime, elles disparaissent aussi ici.") }}</p>
+  {% if making %}<p class="muted small">{{ _("Un nouvel épisode est en fabrication : il apparaîtra ici dès qu'il sera prêt.") }}</p>{% endif %}
+
+  {% if episodes|length > 1 %}
+    <h2 class="pad-top">{{ _("Tous les épisodes") }}</h2>
+    <ul class="ep-list">
+      {% for e in episodes %}<li>{% if e.id == ep.id %}<strong>#{{ e.number }} {{ e.title }}</strong>{% else %}<a href="/app/partage/{{ story.id }}?ep={{ e.id }}">#{{ e.number }} {{ e.title or _("Épisode {n}", n=e.number) }}</a>{% endif %}{% if e.final %} <span class="badge">{{ _("Fin") }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  <form method="post" action="/app/partage/{{ story.id }}/retirer" class="pad-top">{{ m.csrf_field() }}<button class="link small" type="submit">{{ _("Retirer ce projet de ma liste") }}</button></form>
+</section>
+{% endblock %}
