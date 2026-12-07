@@ -10,6 +10,9 @@
       <dt>{{ _("Nom") }}</dt><dd>{{ ((user.first_name or '') ~ ' ' ~ (user.last_name or '')).strip() or '—' }}</dd>
       <dt>{{ _("Numéro de téléphone") }}</dt><dd>{{ user.phone or '—' }}</dd>
       <dt>{{ _("Date de naissance") }}</dt><dd>{{ date(user.birth_date) if user.birth_date else '—' }}</dd>
+      {% if user.is_business %}
+      <dt>{{ _("Entreprise") }}</dt><dd>{{ user.company_name }}{% if user.siret %} · <span class="muted">SIRET {{ user.siret }}</span>{% endif %}</dd>
+      {% endif %}
       <dt>{{ _("Adresse e-mail") }}</dt><dd>{{ user.email }}{% if not user.email_verified_at %} <span class="badge badge-failed">{{ _("à confirmer") }}</span>{% endif %}</dd>
       <dt>{{ _("Forfait") }}</dt><dd>{{ plan_name(q.plan.key) }} · <a href="/app/abonnement">{{ _("Abonnement") }}</a></dd>
       <dt>{{ _("Inscrit le") }}</dt><dd>{{ date(user.created_at) }}</dd>
@@ -27,6 +30,17 @@
       <label>{{ _("Numéro de téléphone") }} <span class="muted small">{{ _("(facultatif)") }}</span><input type="tel" name="phone" value="{{ user.phone or '' }}" autocomplete="tel" inputmode="tel" maxlength="30"></label>
       <label>{{ _("Date de naissance") }}<input type="date" name="birth_date" value="{{ user.birth_date.isoformat() if user.birth_date else '' }}" required autocomplete="bday" max="{{ now.date().isoformat() }}"></label>
       {% if errors.get('profile') %}<p class="field-error">{{ _(errors['profile'], age=min_age) }}</p>{% endif %}
+      <button class="btn btn-sm" type="submit">{{ _("Enregistrer") }}</button>
+    </form>
+  </details>
+
+  <details class="card" {% if errors.get('company') %}open{% endif %}>
+    <summary>{{ icon("briefcase") }} {{ _("Compte entreprise") }}</summary>
+    <form method="post" action="/app/compte/entreprise" class="form">
+      {{ m.csrf_field() }}
+      {{ m.account_type(biz_form.get('account_type'), "Ce compte est") }}
+      {{ m.company_fields(biz_form, errors.get('company') or {}, countries) }}
+      <p class="hint">{{ _("Les prochaines factures porteront ces informations. Les factures déjà émises ne changent pas.") }}</p>
       <button class="btn btn-sm" type="submit">{{ _("Enregistrer") }}</button>
     </form>
   </details>

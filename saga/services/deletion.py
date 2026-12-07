@@ -31,6 +31,10 @@ def export_data(db: Session, user: User) -> str:
             "forfait_abonnement": user.sub_plan, "statut_abonnement": user.sub_status,
             "fin_de_periode": user.sub_period_end.isoformat() if user.sub_period_end else None,
             "forfait_offert": user.comp_plan,
+            "compte_entreprise": bool(user.is_business),
+            "entreprise": {"nom": user.company_name, "siret": user.siret, "tva": user.vat_number,
+                           "adresse": user.address_line, "code_postal": user.postal_code, "ville": user.city,
+                           "pays": user.country} if user.is_business else None,
             "forfait_offert_jusqu_au": user.comp_until.isoformat() if user.comp_until else None,
         },
         "histoires": [

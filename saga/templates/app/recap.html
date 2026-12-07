@@ -41,7 +41,11 @@
     {{ m.csrf_field() }}
     {% if kind == 'pack' %}<input type="hidden" name="pack" value="{{ pack.key }}">{% else %}<input type="hidden" name="plan" value="{{ plan.key }}"><input type="hidden" name="code" value="{{ code if promo else '' }}">{% endif %}
     <label class="check"><input type="checkbox" name="cgv" value="1" required> <span>{{ _("J'accepte les <a href=\"{cgv}\">conditions générales de vente</a>.", cgv='/' ~ lang ~ '/cgv')|safe }}</span></label>
+    {% if user.is_business %}
+    <label class="check"><input type="checkbox" name="waiver" value="1" required> {{ _("J'achète pour les besoins de mon entreprise ({company}). Je sais que le droit de rétractation des particuliers ne s'applique pas aux achats professionnels.", company=user.company_name) }}</label>
+    {% else %}
     <label class="check"><input type="checkbox" name="waiver" value="1" required> {{ _("Je demande à profiter du service tout de suite et je reconnais perdre mon droit de rétractation de 14 jours dès que ma première vidéo est fabriquée.") }}</label>
+    {% endif %}
     <button class="btn btn-lg btn-block" type="submit">{{ _("Continuer vers le paiement sécurisé") }}</button>
     <p class="muted small center">{{ _("Paiement par carte avec Stripe. SagaStory ne voit jamais ton numéro de carte.") }}</p>
   </form>

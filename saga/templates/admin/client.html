@@ -11,6 +11,13 @@
       <dt>Nom</dt><dd>{{ ((c.first_name or '') ~ ' ' ~ (c.last_name or '')).strip() or '—' }}</dd>
       <dt>Téléphone</dt><dd>{% if c.phone %}<a href="tel:{{ c.phone }}">{{ c.phone }}</a>{% else %}—{% endif %}</dd>
       <dt>Date de naissance</dt><dd>{{ date(c.birth_date) if c.birth_date else '—' }}</dd>
+      <dt>Type de compte</dt><dd>{% if c.is_business %}<strong>Entreprise</strong>{% else %}Particulier{% endif %}</dd>
+      {% if c.is_business %}
+      <dt>Entreprise</dt><dd>{{ c.company_name }}</dd>
+      <dt>SIRET</dt><dd>{% if c.siret %}<a href="https://annuaire-entreprises.data.gouv.fr/etablissement/{{ c.siret }}" target="_blank" rel="noopener">{{ c.siret }}</a>{% else %}—{% endif %}</dd>
+      <dt>N° TVA</dt><dd>{{ c.vat_number or '—' }}</dd>
+      <dt>Adresse</dt><dd>{{ c.address_line }}, {{ c.postal_code }} {{ c.city }} ({{ c.country }})</dd>
+      {% endif %}
       <dt>Rôle</dt><dd>{{ c.role }}</dd>
       <dt>Inscrit le</dt><dd>{{ date(c.created_at, True) }}</dd>
       <dt>Dernière connexion</dt><dd>{{ date(c.last_login_at, True) or '—' }}</dd>

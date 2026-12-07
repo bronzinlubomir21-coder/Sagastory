@@ -30,6 +30,48 @@
   {% if plan.price_cents %}<span class="price">{{ eur(plan.price_cents) }}</span><span class="per">{{ _("/mois") }}</span>{% else %}<span class="price">{{ eur(0) }}</span>{% endif %}
 {%- endmacro %}
 
+{# Champs d'un compte entreprise (inscription et page Compte) #}
+{% macro company_fields(form, errors, countries) -%}
+<div class="biz-fields">
+  <p class="hint">{{ _("Les factures seront établies au nom de l'entreprise, avec son adresse, son SIRET et son numéro de TVA.") }}</p>
+  <label>{{ _("Nom de l'entreprise") }}
+    <input type="text" name="company_name" value="{{ form.get('company_name') or '' }}" autocomplete="organization" maxlength="120"></label>
+  {{ err(errors, 'company_name') }}
+  <label>{{ _("Pays") }}
+    <select name="country" autocomplete="country">
+      {% for code, label in countries.items() %}<option value="{{ code }}"{% if (form.get('country') or 'FR') == code %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}
+    </select></label>
+  {{ err(errors, 'country') }}
+  <label>{{ _("SIRET") }} <span class="muted small">{{ _("(obligatoire en France)") }}</span>
+    <input type="text" name="siret" value="{{ form.get('siret') or '' }}" inputmode="numeric" maxlength="20" placeholder="123 456 789 00012"></label>
+  {{ err(errors, 'siret') }}
+  <label>{{ _("Numéro de TVA intracommunautaire") }} <span class="muted small">{{ _("(si l'entreprise en a un)") }}</span>
+    <input type="text" name="vat_number" value="{{ form.get('vat_number') or '' }}" autocapitalize="characters" maxlength="24" placeholder="FR12 345678901"></label>
+  {{ err(errors, 'vat_number') }}
+  <label>{{ _("Adresse") }}
+    <input type="text" name="address_line" value="{{ form.get('address_line') or '' }}" autocomplete="address-line1" maxlength="200"></label>
+  {{ err(errors, 'address_line') }}
+  <div class="form-row">
+    <div><label>{{ _("Code postal") }}
+      <input type="text" name="postal_code" value="{{ form.get('postal_code') or '' }}" autocomplete="postal-code" maxlength="12"></label>
+      {{ err(errors, 'postal_code') }}</div>
+    <div><label>{{ _("Ville") }}
+      <input type="text" name="city" value="{{ form.get('city') or '' }}" autocomplete="address-level2" maxlength="80"></label>
+      {{ err(errors, 'city') }}</div>
+  </div>
+</div>
+{%- endmacro %}
+
+{# Choix particulier / entreprise #}
+{% macro account_type(current, legend="Je crée ce compte") -%}
+<fieldset class="acc-type">
+  <legend>{{ _(legend) }}</legend>
+  <label class="acc-chip"><input type="radio" name="account_type" value="person"{% if current != 'business' %} checked{% endif %}><span>{{ icon("user-round") }} {{ _("Pour moi") if legend == "Je crée ce compte" else _("Personnel") }}</span></label>
+  <label class="acc-chip"><input type="radio" name="account_type" value="business"{% if current == 'business' %} checked{% endif %}><span>{{ icon("briefcase") }} {{ _("Pour mon entreprise") if legend == "Je crée ce compte" else _("Professionnel") }}</span></label>
+  <p class="hint">{{ _("Entreprise, indépendant, influenceur ou créateur avec un SIRET : choisis « Pour mon entreprise ».") if legend == "Je crée ce compte" else _("Entreprise, indépendant, influenceur ou créateur avec un SIRET : choisis « Professionnel ».") }}</p>
+</fieldset>
+{%- endmacro %}
+
 {% macro trial_tag(days) -%}
   {% if days %}<p class="trial-tag">{{ icon("gift") }} {{ _("Essai gratuit de {n} jours", n=days) }}</p>{% endif %}
 {%- endmacro %}

@@ -3,14 +3,14 @@
 {% block admin %}
 <h1>Clients</h1>
 <form method="get" class="form inline">
-  <label class="grow">Recherche (nom, e-mail, téléphone ou numéro client)<input type="search" name="q" value="{{ q }}"></label>
+  <label class="grow">Recherche (nom, entreprise, SIRET, e-mail, téléphone ou numéro client)<input type="search" name="q" value="{{ q }}"></label>
   <button class="btn btn-sm" type="submit">Chercher</button>
 </form>
 <table class="table">
   <thead><tr><th>Numéro</th><th>Nom</th><th>E-mail</th><th>Forfait</th><th>Inscrit le</th><th>Statut</th></tr></thead>
   <tbody>
   {% for c in rows %}
-    <tr><td><a href="/admin/clients/{{ c.id }}"><code>{{ c.customer_no }}</code></a></td><td>{{ ((c.first_name or '') ~ ' ' ~ (c.last_name or '')).strip() or '—' }}</td><td>{{ c.email }}</td>
+    <tr><td><a href="/admin/clients/{{ c.id }}"><code>{{ c.customer_no }}</code></a></td><td>{{ ((c.first_name or '') ~ ' ' ~ (c.last_name or '')).strip() or '—' }}{% if c.is_business %}<br><span class="badge">entreprise</span> {{ c.company_name }}{% endif %}</td><td>{{ c.email }}</td>
       <td>{{ plan_name(plan_of(c)) }}{% if c.unlimited and plan_of(c) == "pro" %} · <strong>illimité</strong>{% endif %}</td><td>{{ date(c.created_at) }}</td>
       <td>{% if c.status == 'suspended' %}<span class="badge badge-failed">suspendu</span>{% elif not c.email_verified_at %}<span class="badge">e-mail à confirmer</span>{% else %}actif{% endif %}</td></tr>
   {% else %}<tr><td colspan="6" class="muted">Aucun client.</td></tr>{% endfor %}

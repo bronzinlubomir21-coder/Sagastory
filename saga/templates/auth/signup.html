@@ -7,6 +7,9 @@
   <p class="muted">{{ _("Gratuit, sans carte bancaire : 1 vidéo par mois.") }}</p>
   <form method="post" class="form" novalidate>
     {{ m.csrf_field() }}
+    {{ m.account_type(form.get('account_type')) }}
+    {{ m.company_fields(form, errors, countries) }}
+    <p class="biz-only hint">{{ _("Ton identité (la personne qui gère le compte) :") }}</p>
     <div class="form-row">
       <div>
         <label>{{ _("Nom") }}

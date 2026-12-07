@@ -154,14 +154,49 @@ def setup_stripe(db: Session) -> list[str]:
 
 # --- Clients, coupons --------------------------------------------------------------
 
+def billing_details(user: User) -> dict:
+    """Ce que les factures affichent : la personne, ou l'entreprise (raison sociale, adresse, SIRET, TVA)."""
+    person = " ".join(p for p in (user.first_name, user.last_name) if p)
+    if not user.is_business:
+        return {"name": person or "", "address": "", "invoice_settings": {"custom_fields": ""},
+                "metadata": {"type": "particulier", "siret": "", "tva": ""}}
+    fields = []
+    if user.siret:
+        fields.append({"name": "SIRET", "value": user.siret})
+    if user.vat_number:
+        fields.append({"name": "N° TVA intracom.", "value": user.vat_number})
+    if person:
+        fields.append({"name": "Contact", "value": person[:140]})
+    return {"name": user.company_name or person,
+            "address": {"line1": user.address_line or "", "postal_code": user.postal_code or "",
+                        "city": user.city or "", "country": user.country or "FR"},
+            "invoice_settings": {"custom_fields": fields or ""},
+            "metadata": {"type": "entreprise", "siret": user.siret or "", "tva": user.vat_number or ""}}
+
+
+def sync_customer(db: Session, user: User) -> None:
+    """Met à jour la fiche Stripe (nom ou raison sociale, adresse, SIRET, TVA) pour les prochaines factures."""
+    if not (user.stripe_customer_id and configured(db)):
+        return
+    details = billing_details(user)
+    details["metadata"].update(customer_no=user.customer_no, user_id=str(user.id))
+    try:
+        client(db).v1.customers.update(user.stripe_customer_id, details)
+    except StripeError as exc:
+        log.warning("fiche Stripe non mise à jour : %s", exc)
+
+
 def ensure_customer(db: Session, user: User) -> str:
     if user.stripe_customer_id:
         return user.stripe_customer_id
-    params = {"email": user.email, "preferred_locales": [user.lang],
-              "metadata": {"customer_no": user.customer_no, "user_id": str(user.id)}}
-    name = " ".join(p for p in (user.first_name, user.last_name) if p)
-    if name:
-        params["name"] = name  # affiché sur les factures
+    params = {"email": user.email, "preferred_locales": [user.lang]}
+    details = billing_details(user)
+    if details["name"]:
+        params["name"] = details["name"]  # affiché sur les factures
+    if user.is_business:
+        params["address"] = details["address"]
+        params["invoice_settings"] = details["invoice_settings"]
+    params["metadata"] = {**details["metadata"], "customer_no": user.customer_no, "user_id": str(user.id)}
     if user.phone:
         params["phone"] = user.phone
     customer = client(db).v1.customers.create(params)
@@ -236,6 +271,12 @@ def _urls() -> tuple[str, str]:
 NO_MANAGED_PAYMENTS = {"enabled": False}
 
 
+def _withdrawal_note(user: User) -> str:
+    if user.is_business:
+        return f"sans objet : achat professionnel ({user.company_name}, SIRET {user.siret or '—'})"
+    return "renonciation pour la vidéo fabriquée immédiatement"
+
+
 def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -> str:
     """Crée la page de paiement Stripe d'un nouvel abonnement et renvoie son adresse."""
     if plan not in PAID_PLANS:
@@ -279,7 +320,7 @@ def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -
         params["discounts"] = discounts
     session = client(db).v1.checkout.sessions.create(params)
     audit.log(db, user.customer_no, "consentement_paiement", plan,
-              cgv="acceptées", retractation="renonciation pour la vidéo fabriquée immédiatement")
+              cgv="acceptées", retractation=_withdrawal_note(user))
     db.commit()
     return session.url
 
@@ -296,7 +337,7 @@ def checkout_pack(db: Session, user: User, pack: str) -> str:
         "invoice_creation": {"enabled": True}, "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
     })
     audit.log(db, user.customer_no, "consentement_paiement", pack,
-              cgv="acceptées", retractation="renonciation pour la vidéo fabriquée immédiatement")
+              cgv="acceptées", retractation=_withdrawal_note(user))
     db.commit()
     return session.url
 

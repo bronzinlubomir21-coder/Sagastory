@@ -146,7 +146,10 @@ def clients(request: Request, q: str = "", db: Session = Depends(get_db), admin:
         digits = "".join(ch for ch in q if ch.isdigit())
         conds = [func.lower(User.email).like(like), User.customer_no.like(f"%{q.upper()}%"),
                  func.lower(User.last_name).like(like), func.lower(User.first_name).like(like),
-                 func.lower(func.coalesce(User.first_name, "") + " " + func.coalesce(User.last_name, "")).like(like)]
+                 func.lower(func.coalesce(User.first_name, "") + " " + func.coalesce(User.last_name, "")).like(like),
+                 func.lower(User.company_name).like(like)]
+        if len(digits) >= 9:
+            conds.append(User.siret.like(f"%{digits}%"))
         if len(digits) >= 4:
             conds.append(User.phone.like(f"%{digits[-9:]}%"))
         stmt = select(User).where(or_(*conds)) \

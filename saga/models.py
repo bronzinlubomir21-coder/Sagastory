@@ -51,6 +51,15 @@ class User(Base):
     comp_plan: Mapped[str | None] = mapped_column(String(16))
     comp_until: Mapped[datetime | None] = mapped_column(DateTime)
     comp_reason: Mapped[str | None] = mapped_column(String(16))  # partner | admin
+    # Compte entreprise (B2B) : les factures portent ces informations
+    is_business: Mapped[bool | None] = mapped_column(Boolean, default=False)
+    company_name: Mapped[str | None] = mapped_column(String(120))
+    siret: Mapped[str | None] = mapped_column(String(14), index=True)
+    vat_number: Mapped[str | None] = mapped_column(String(20))
+    address_line: Mapped[str | None] = mapped_column(String(200))
+    postal_code: Mapped[str | None] = mapped_column(String(12))
+    city: Mapped[str | None] = mapped_column(String(80))
+    country: Mapped[str | None] = mapped_column(String(2))
     # Pro sans limite de vidéos ni de stockage, accordé par l'admin (actif seulement en Pro)
     unlimited: Mapped[bool | None] = mapped_column(Boolean, default=False)
     # Fin d'un accès payant ou offert : les vidéos en trop restent 30 jours

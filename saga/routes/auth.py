@@ -24,7 +24,7 @@ from ..i18n import UI_LANGS
 from ..models import User, UserSession
 from ..security import (LANG_COOKIE, decrypt, encrypt, hash_ip, hash_password, password_problem,
                         verify_password)
-from ..services import account, deletion, profile, registry, tokens
+from ..services import account, company, deletion, profile, registry, tokens
 from ..web import (LoginRequired, client_ip, cookie_secure, csrf_guard, end_session, optional_user,
                    redirect, render, require_user, safe_next, start_session)
 
@@ -67,19 +67,31 @@ def signup_form(request: Request, lang: str, db: Session = Depends(get_db),
     check_lang(lang)
     if user:
         return redirect("/app")
-    return render(request, "auth/signup.html", min_age=cfg.get_int("min_age", db), errors={}, form={})
+    return render(request, "auth/signup.html", min_age=cfg.get_int("min_age", db), errors={}, form={},
+                  countries=company.COUNTRIES)
 
 
 @router.post("/{lang}/inscription")
 def signup(request: Request, lang: str, email: str = Form(""), password: str = Form(""),
            last_name: str = Form(""), first_name: str = Form(""), phone: str = Form(""),
-           birth_date: str = Form(""), terms_ok: str | None = Form(None), db: Session = Depends(get_db)):
+           birth_date: str = Form(""), terms_ok: str | None = Form(None), account_type: str = Form("person"),
+           company_name: str = Form(""), siret: str = Form(""), vat_number: str = Form(""),
+           address_line: str = Form(""), postal_code: str = Form(""), city: str = Form(""),
+           country: str = Form("FR"), db: Session = Depends(get_db)):
     check_lang(lang)
     email = email.strip().lower()
     min_age = cfg.get_int("min_age", db)
     errors: dict[str, str] = {}
     form = {"last_name": last_name.strip()[:80], "first_name": first_name.strip()[:80], "email": email,
-            "phone": phone.strip()[:30], "birth_date": birth_date.strip()[:10]}
+            "phone": phone.strip()[:30], "birth_date": birth_date.strip()[:10],
+            "account_type": "business" if account_type == "business" else "person",
+            "company_name": company_name.strip()[:120], "siret": siret.strip()[:20],
+            "vat_number": vat_number.strip()[:24], "address_line": address_line.strip()[:200],
+            "postal_code": postal_code.strip()[:12], "city": city.strip()[:80], "country": country.strip()[:2]}
+    biz = None
+    if form["account_type"] == "business":
+        biz, biz_errors = company.validate(form)
+        errors.update(biz_errors)
     last, first = profile.clean_name(last_name), profile.clean_name(first_name)
     if not last:
         errors["last_name"] = "Indique ton nom (lettres, espaces, tirets ou apostrophes)."
@@ -112,7 +124,8 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
                 select(User.id).where(User.email == email)):
             errors["email"] = "Trop de comptes ont été créés depuis cette connexion. Écris-nous si besoin."
     if errors:
-        return render(request, "auth/signup.html", status_code=400, min_age=min_age, errors=errors, form=form)
+        return render(request, "auth/signup.html", status_code=400, min_age=min_age, errors=errors, form=form,
+                      countries=company.COUNTRIES)
 
     existing = db.scalar(select(User).where(User.email == email))
     if existing:
@@ -124,11 +137,14 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
         user = User(customer_no=number, email=email, password_hash=hash_password(password),
                     lang=lang, signup_ip_hash=ip, last_name=last, first_name=first, phone=tel or None,
                     birth_date=born, stripe_customer_id=stripe_id)
+        if biz:
+            company.apply(user, biz)
         db.add(user)
         db.commit()
         if stripe_id:
             from ..services import billing
             billing.relink_customer(db, user)
+            billing.sync_customer(db, user)
         token = tokens.issue(db, user, "verify")
         emails.send_verify(db, email, lang, f"{base_url()}/verifier/{token}")
     return render(request, "auth/check_email.html", email=email)

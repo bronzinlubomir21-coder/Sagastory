@@ -19,7 +19,7 @@ from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
 from ..plans import DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICES
 from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
-from ..services import account, billing, deletion, profile, stories, tokens
+from ..services import account, billing, company, deletion, profile, stories, tokens
 from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
 from .auth import EMAIL_RE, PASSWORD_ERRORS
 
@@ -304,9 +304,17 @@ def thumbnail(episode_id: int, db: Session = Depends(get_db), user: User = Depen
 
 # --- Mon compte ----------------------------------------------------------------------
 
-def _account(request: Request, db: Session, user: User, errors: dict | None = None, status: int = 200):
+def _account(request: Request, db: Session, user: User, errors: dict | None = None, status: int = 200,
+             biz_form: dict | None = None):
     return render(request, "app/account.html", status_code=status, errors=errors or {},
-                  q=quota_view(db, user), plans=PLANS, packs=PACKS, min_age=cfg.get_int("min_age", db))
+                  q=quota_view(db, user), plans=PLANS, packs=PACKS, min_age=cfg.get_int("min_age", db),
+                  countries=company.COUNTRIES, biz_form=biz_form or _biz_form(user))
+
+
+def _biz_form(user: User) -> dict:
+    return {"account_type": "business" if user.is_business else "person", "company_name": user.company_name,
+            "siret": user.siret, "vat_number": user.vat_number, "address_line": user.address_line,
+            "postal_code": user.postal_code, "city": user.city, "country": user.country or "FR"}
 
 
 @router.get("/compte")
@@ -335,6 +343,28 @@ def account_profile(request: Request, last_name: str = Form(""), first_name: str
         return _account(request, db, user, {"profile": error}, 400)
     user.last_name, user.first_name, user.phone, user.birth_date = last, first, tel or None, born
     db.commit()
+    return redirect("/app/compte", "saved")
+
+
+@router.post("/compte/entreprise")
+def account_company(request: Request, account_type: str = Form("person"), company_name: str = Form(""),
+                    siret: str = Form(""), vat_number: str = Form(""), address_line: str = Form(""),
+                    postal_code: str = Form(""), city: str = Form(""), country: str = Form("FR"),
+                    db: Session = Depends(get_db), user: User = Depends(require_user)):
+    """Passer le compte en entreprise (factures au nom de l'entreprise), modifier ses informations, ou revenir."""
+    form = {"account_type": "business" if account_type == "business" else "person",
+            "company_name": company_name.strip()[:120], "siret": siret.strip()[:20],
+            "vat_number": vat_number.strip()[:24], "address_line": address_line.strip()[:200],
+            "postal_code": postal_code.strip()[:12], "city": city.strip()[:80], "country": country.strip()[:2]}
+    if form["account_type"] == "business":
+        data, errors = company.validate(form)
+        if errors:
+            return _account(request, db, user, {"company": errors}, 400, biz_form=form)
+        company.apply(user, data)
+    else:
+        company.apply(user, None)
+    db.commit()
+    billing.sync_customer(db, user)
     return redirect("/app/compte", "saved")
 
 
