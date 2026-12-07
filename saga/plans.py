@@ -110,6 +110,23 @@ STORY_LANGUAGES = {
 # Voix proposées (fournisseur OpenAI). Le choix est ouvert à partir du Créateur.
 VOICES = ("alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse")
 DEFAULT_VOICE = {"mystere": "onyx", "horreur": "ash", "romance": "coral"}
+# Voix : f = femme, m = homme, x = neutre ; avec un mot sur le timbre (affichés dans le choix de la voix)
+VOICE_INFO = {
+    "alloy": ("x", "posée"), "ash": ("m", "claire et assurée"), "ballad": ("m", "douce"),
+    "coral": ("f", "chaleureuse"), "echo": ("m", "calme"), "fable": ("m", "conteur expressif"),
+    "nova": ("f", "jeune et dynamique"), "onyx": ("m", "grave et profonde"), "sage": ("f", "calme et posée"),
+    "shimmer": ("f", "douce et lumineuse"), "verse": ("m", "expressive"),
+}
+VOICE_GENDER = {"f": "Femme", "m": "Homme", "x": "Voix neutre"}
+# Phrase d'essai des extraits de voix, dans la langue de l'histoire (anglais pour les autres langues)
+VOICE_SAMPLE = {
+    "fr": "Bonjour, je suis {name}. Écoute bien… Cette nuit-là, le phare s'est allumé tout seul, et personne n'a jamais su pourquoi.",
+    "en": "Hello, I'm {name}. Listen closely… That night, the lighthouse lit up on its own, and no one ever found out why.",
+    "es": "Hola, soy {name}. Escucha bien… Esa noche, el faro se encendió solo, y nadie supo nunca por qué.",
+    "de": "Hallo, ich bin {name}. Hör gut zu… In jener Nacht ging der Leuchtturm von selbst an, und niemand hat je erfahren, warum.",
+    "it": "Ciao, sono {name}. Ascolta bene… Quella notte il faro si accese da solo, e nessuno seppe mai perché.",
+    "pt": "Olá, eu sou {name}. Escuta bem… Naquela noite, o farol acendeu-se sozinho, e ninguém soube porquê.",
+}
 
 
 def plan_name(key: str, lang: str) -> str:

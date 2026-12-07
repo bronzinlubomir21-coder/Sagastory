@@ -17,7 +17,8 @@ from ..i18n import UI_LANGS, translate
 from ..models import Episode, Story, User, UserSession
 from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
-from ..plans import DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICES
+from ..plans import (DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICE_SAMPLE,
+                     VOICES)
 from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
 from ..services import account, billing, company, deletion, profile, stories, tokens
 from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
@@ -98,12 +99,50 @@ def home(request: Request, db: Session = Depends(get_db), user: User = Depends(r
                   partner=partner, ready=user.is_admin or pipeline_ready(db))
 
 
+# --- Extraits de voix -------------------------------------------------------------
+
+def voice_sample_path(voice: str, lang: str) -> Path:
+    model = re.sub(r"[^a-z0-9.-]", "-", cfg.get("voice_model_standard").lower())[:60]
+    return Path(get_settings().data_dir).resolve() / "voice-samples" / f"{model}-{voice}-{lang}.mp3"
+
+
+@router.get("/voix/{voice}/{lang}.mp3")
+def voice_sample(request: Request, voice: str, lang: str, db: Session = Depends(get_db),
+                 user: User = Depends(require_user)):
+    """Court extrait d'une voix, pour la choisir. Fabriqué une seule fois, puis gardé sur le serveur."""
+    if voice not in VOICES or lang not in STORY_LANGUAGES:
+        raise HTTPException(status_code=404)
+    lang = lang if lang in VOICE_SAMPLE else "en"
+    path = voice_sample_path(voice, lang)
+    if not path.exists():
+        from ..pipeline import costs, voice as tts
+        from ..pipeline.providers import providers
+        key = cfg.get("openai_api_key", db)
+        if providers(db)["voice"] != "openai" or not key:
+            raise HTTPException(status_code=404)
+        if not ratelimit.hit(f"voice-sample:{user.id}", 30, 3600):
+            raise HTTPException(status_code=429)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = VOICE_SAMPLE[lang].format(name=voice.capitalize())
+        tmp = path.with_suffix(f".{user.id}.tmp")
+        try:
+            usd = tts.openai_voice(text, voice, "mystere", TIERS["standard"], tmp, key)
+        except tts.VoiceError:
+            tmp.unlink(missing_ok=True)
+            raise HTTPException(status_code=503) from None
+        tmp.replace(path)
+        costs.record(db, provider="openai", kind="voice", usd=usd, detail=f"extrait {voice}", user_id=user.id)
+        db.commit()
+    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 # --- Nouvelle histoire -------------------------------------------------------------
 
 def _new_form(request: Request, db: Session, user: User, error: str | None = None, status: int = 200, **values):
     plan = account.effective_plan(user)
     return render(request, "app/new.html", status_code=status, error=error, q=quota_view(db, user),
-                  genres=enabled_genres(db), languages=STORY_LANGUAGES, voices=VOICES,
+                  genres=enabled_genres(db), languages=STORY_LANGUAGES, voices=VOICES, voice_info=VOICE_INFO,
+                  default_voice=DEFAULT_VOICE,
                   voice_choice=plan.voice_choice, tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
                   idea=values.get("idea", ""), genre=values.get("genre", ""),
                   language=values.get("language", user.lang), voice=values.get("voice", ""))

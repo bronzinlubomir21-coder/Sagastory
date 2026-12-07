@@ -20,7 +20,7 @@ from ..models import (AuditLog, ContactMessage, CostEntry, Donation, Episode, In
 from ..pipeline import aivideo, costs
 from ..pipeline.providers import providers
 from ..pipeline.queue import enqueue_episode
-from ..plans import DEFAULT_VOICE, GENRES, PAID_PLANS, PLANS, STORY_LANGUAGES, TIERS, VOICES
+from ..plans import DEFAULT_VOICE, GENRES, PAID_PLANS, PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICES
 from ..security import mask
 from ..services import account, billing, deletion, early, partners, promo, stories
 from ..web import csrf_guard, redirect, render, require_admin
@@ -476,7 +476,8 @@ def videos_page(request: Request, db: Session = Depends(get_db), admin: User = D
     mine = db.scalars(select(Episode).where(Episode.user_id == admin.id).order_by(Episode.created_at.desc())
                       .limit(60)).all()
     return render(request, "admin/videos.html", episodes=mine, genres=GENRES, languages=STORY_LANGUAGES,
-                  voices=VOICES, tiers=TIERS, error=None, prov=providers(db),
+                  voices=VOICES, voice_info=VOICE_INFO, default_voice=DEFAULT_VOICE, tiers=TIERS, error=None,
+                  prov=providers(db),
                   ai_ready=aivideo.available(db), ai_mode=cfg.get("ai_video_mode", db),
                   ai_cost={k: aivideo.estimate_usd(t, db) for k, t in TIERS.items()},
                   ai_scenes={k: aivideo.scene_count(t, db) for k, t in TIERS.items()},

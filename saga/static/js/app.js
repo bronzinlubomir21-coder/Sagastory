@@ -55,6 +55,33 @@
     });
   }
 
+  // Choix de la voix : bouton pour écouter un court extrait de la voix choisie.
+  function voicePreview(box) {
+    var btn = box.querySelector("[data-voice-play]");
+    var select = box.querySelector("select[name=voice]");
+    if (!btn || !select || typeof Audio === "undefined") { return; }
+    var form = box.closest("form");
+    var defaults = {};
+    try { defaults = JSON.parse(box.getAttribute("data-voice-defaults") || "{}"); } catch (e) { defaults = {}; }
+    var audio = null;
+    function label(name) { btn.textContent = btn.getAttribute("data-label-" + name); }
+    function field(name) { var el = form && form.querySelector("[name=" + name + "]"); return el ? el.value : ""; }
+    function stop() { if (audio) { audio.pause(); audio = null; } label("play"); }
+    btn.hidden = false;
+    select.addEventListener("change", stop);
+    btn.addEventListener("click", function () {
+      if (audio) { stop(); return; }
+      var voice = select.value || defaults[field("genre")] || "onyx";
+      var lang = field("language") || "fr";
+      audio = new Audio("/app/voix/" + encodeURIComponent(voice) + "/" + encodeURIComponent(lang) + ".mp3");
+      label("loading");
+      audio.addEventListener("playing", function () { label("stop"); });
+      audio.addEventListener("ended", stop);
+      audio.addEventListener("error", function () { audio = null; label("error"); setTimeout(function () { if (!audio) { label("play"); } }, 3000); });
+      audio.play().catch(function () { /* l'erreur est affichée par l'évènement « error » */ });
+    });
+  }
+
   // Formulaires sensibles : demande de confirmation.
   function confirmForm(form) {
     form.addEventListener("submit", function (ev) {
@@ -91,6 +118,7 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), poll);
     Array.prototype.forEach.call(document.querySelectorAll("[data-share-video]"), shareButton);
     Array.prototype.forEach.call(document.querySelectorAll("form[data-confirm]"), confirmForm);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-voice-defaults]"), voicePreview);
     Array.prototype.forEach.call(document.querySelectorAll("form[method=post]"), onceSubmit);
   });
 })();

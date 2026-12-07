@@ -26,10 +26,7 @@
         {% for code, name in languages.items() %}<option value="{{ code }}"{% if code == language %} selected{% endif %}>{{ name }}</option>{% endfor %}
       </select></label>
     {% if voice_choice %}
-      <label>{{ _("Voix") }}
-        <select name="voice"><option value="">{{ _("Choisie selon le genre") }}</option>
-          {% for v in voices %}<option value="{{ v }}"{% if v == voice %} selected{% endif %}>{{ v|capitalize }}</option>{% endfor %}
-        </select></label>
+      {{ m.voice_select(voices, voice_info, default_voice, voice) }}
     {% endif %}
     <p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=('720p' if tier.key == 'standard' else ('1080p premium' if tier.key == 'premium' else '1080p'))) }}</p>
     <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full %} disabled{% endif %}>{{ _("Fabriquer l'épisode 1") }}</button>

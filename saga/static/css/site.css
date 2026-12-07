@@ -541,3 +541,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .auth h1 { margin-bottom: 1.4rem; }
 .auth .form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: clamp(1.2rem, 4vw, 1.8rem); box-shadow: var(--shadow); }
 .auth .form + p { margin-top: 1.3rem; }
+
+/* Choix de la voix avec extrait */
+.voice-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; }
+.voice-pick label { flex: 1 1 16rem; }
+.voice-pick .voice-play { white-space: nowrap; margin-bottom: .15rem; }
