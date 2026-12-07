@@ -23,7 +23,8 @@ from .web import (ROOT, LoginRequired, TwoFactorRequired, _load, cookie_secure, 
 log = logging.getLogger("saga")
 
 # Adresses qui restent ouvertes quand le site est fermé au public
-OPEN_PREFIXES = ("/static/", "/setup/", "/admin", "/reinitialiser/", "/langue/", "/stripe/")
+OPEN_PREFIXES = ("/static/", "/setup/", "/admin", "/reinitialiser/", "/langue/", "/stripe/", "/invitation/",
+                 "/verifier/")
 OPEN_PATHS = {"/sante", "/robots.txt", "/deconnexion", "/favicon.ico", "/manifest.webmanifest",
               "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
 OPEN_LANG_PAGES = {"connexion", "mot-de-passe-oublie"}
@@ -36,12 +37,19 @@ def always_open(path: str) -> bool:
     return len(parts) == 2 and parts[0] in UI_LANGS and parts[1] in OPEN_LANG_PAGES
 
 
-def _viewer_is_admin(request: Request) -> bool:
+def _viewer_has_access(request: Request, signup_page: bool) -> bool:
+    """Site fermé : l'admin (double vérification faite), les comptes invités, et la page d'inscription
+    pour qui a ouvert un lien d'invitation encore valable."""
+    from .services import early
     db = new_session()
     try:
         user, sess = _load(request, db)
         db.commit()
-        return bool(user is not None and user.is_admin and sess is not None and sess.twofa_ok)
+        if user is not None and user.is_admin:
+            return sess is not None and sess.twofa_ok
+        if early.has_access(user):
+            return True
+        return signup_page and user is None and early.find(db, request.cookies.get(early.INVITE_COOKIE)) is not None
     finally:
         db.close()
 
@@ -91,10 +99,10 @@ def create_app() -> FastAPI:
             csrf = fresh = new_token()
         request.state.csrf = csrf
 
+        parts = path.strip("/").split("/")
+        signup = len(parts) == 2 and parts[0] in UI_LANGS and parts[1] == "inscription"
         if not always_open(path) and not cfg.get_bool("site_public") \
-                and not await run_in_threadpool(_viewer_is_admin, request):
-            parts = path.strip("/").split("/")
-            signup = len(parts) == 2 and parts[0] in UI_LANGS and parts[1] == "inscription"
+                and not await run_in_threadpool(_viewer_has_access, request, signup):
             response = render(request, "public/soon.html", signup_closed=signup)
         else:
             response = await call_next(request)

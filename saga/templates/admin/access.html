@@ -1,0 +1,43 @@
+{% extends "admin/base_admin.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}Accès avant ouverture · Admin{% endblock %}
+{% block admin %}
+<h1>Accès avant ouverture</h1>
+{% if site_public %}
+<p class="notice">Le site est ouvert au public : tout le monde y a accès. Cette liste ne sert que lorsque le site est fermé.</p>
+{% else %}
+<p class="muted">Le site est fermé : les visiteurs voient « Bientôt disponible ». Les personnes ci-dessous voient le vrai site et peuvent l'utiliser (vidéos, abonnement…).</p>
+{% endif %}
+
+<div class="card">
+  <h2>Inviter quelqu'un</h2>
+  <form method="post" action="/admin/acces/inviter" class="form inline">
+    {{ m.csrf_field() }}
+    <label class="grow">Adresse e-mail<input type="email" name="email" required maxlength="255" autocomplete="off"></label>
+    <button class="btn btn-sm" type="submit">Donner l'accès</button>
+  </form>
+  <p class="hint">S'il a déjà un compte, l'accès est ouvert tout de suite et il reçoit un e-mail. Sinon, il reçoit un lien pour créer son compte avec cette adresse (valable 30 jours).</p>
+</div>
+
+<h2>Ont accès ({{ members|length }})</h2>
+<table class="table">
+  <thead><tr><th>Numéro</th><th>Nom</th><th>E-mail</th><th></th></tr></thead>
+  <tbody>
+  {% for c in members %}
+    <tr><td><a href="/admin/clients/{{ c.id }}">{{ c.customer_no }}</a></td><td>{{ c.first_name or '' }} {{ c.last_name or '' }}</td><td>{{ c.email }}</td>
+      <td><form method="post" action="/admin/clients/{{ c.id }}/acces" data-confirm="Retirer l'accès de cette personne ?">{{ m.csrf_field() }}<input type="hidden" name="back" value="acces"><button class="link-danger" name="action" value="off">Retirer l'accès</button></form></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Personne pour l'instant.</td></tr>{% endfor %}
+  </tbody>
+</table>
+
+<h2>Invitations en attente ({{ invitations|length }})</h2>
+<table class="table">
+  <thead><tr><th>E-mail</th><th>Envoyée le</th><th>Valable jusqu'au</th><th></th></tr></thead>
+  <tbody>
+  {% for inv in invitations %}
+    <tr><td>{{ inv.email }}</td><td>{{ inv.created_at.strftime('%d/%m/%Y') }}</td><td>{{ inv.expires_at.strftime('%d/%m/%Y') }}</td>
+      <td><form method="post" action="/admin/acces/invitation/{{ inv.id }}/annuler">{{ m.csrf_field() }}<button class="link-danger">Annuler</button></form></td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Aucune invitation en attente.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

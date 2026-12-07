@@ -65,6 +65,16 @@ def send_verify(db: Session, to: str, lang: str, link: str) -> None:
     send_email(db, to, translate(lang, "Confirme ton adresse e-mail"), body + _sign(lang))
 
 
+def send_invitation(db: Session, to: str, lang: str, link: str) -> None:
+    body = translate(lang, "Bonjour,\n\nTu es invité(e) à découvrir SagaStory avant son ouverture au public. Crée ton compte avec cette adresse e-mail en ouvrant ce lien :\n{link}\n\nIl est valable 30 jours. Si tu ne t'attendais pas à ce message, ignore-le.", link=link)
+    send_email(db, to, translate(lang, "Ton invitation à découvrir SagaStory"), body + _sign(lang))
+
+
+def send_access_granted(db: Session, to: str, lang: str, link: str) -> None:
+    body = translate(lang, "Bonjour,\n\nTu as accès à SagaStory avant son ouverture au public. Connecte-toi avec ton compte habituel :\n{link}", link=link)
+    send_email(db, to, translate(lang, "Ton accès à SagaStory est ouvert"), body + _sign(lang))
+
+
 def send_reset(db: Session, to: str, lang: str, link: str) -> None:
     body = translate(lang, "Bonjour,\n\nPour choisir un nouveau mot de passe, ouvre ce lien :\n{link}\n\nIl est valable 1 heure. Si tu n'as rien demandé, ignore ce message : ton mot de passe ne change pas.", link=link)
     send_email(db, to, translate(lang, "Nouveau mot de passe"), body + _sign(lang))

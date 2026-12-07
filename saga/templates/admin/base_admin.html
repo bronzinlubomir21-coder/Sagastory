@@ -3,7 +3,7 @@
 {% block body_class %}admin{% endblock %}
 {% block top_cta %}{% endblock %}
 {% block nav %}
-  {% set items = [('/admin', 'Tableau de bord'), ('/admin/clients', 'Clients'), ('/admin/partenaires', 'Partenaires'), ('/admin/codes', 'Codes promo'), ('/admin/videos', 'Vidéos sans limite'), ('/admin/moderation', 'Modération'), ('/admin/journal', 'Journal'), ('/admin/reglages', 'Réglages')] %}
+  {% set items = [('/admin', 'Tableau de bord'), ('/admin/clients', 'Clients'), ('/admin/acces', 'Accès avant ouverture'), ('/admin/partenaires', 'Partenaires'), ('/admin/codes', 'Codes promo'), ('/admin/videos', 'Vidéos sans limite'), ('/admin/moderation', 'Modération'), ('/admin/journal', 'Journal'), ('/admin/reglages', 'Réglages')] %}
   {% for href, label in items %}<a href="{{ href }}"{% if path == href or (href != '/admin' and path.startswith(href)) %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   <a href="/app">Espace client</a>
 {% endblock %}

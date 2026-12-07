@@ -12,8 +12,16 @@
     <label>Genre<select name="genre">{% for g in genres %}<option value="{{ g }}">{{ genre_name(g) }}</option>{% endfor %}</select></label>
     <label>Langue<select name="language">{% for code, name in languages.items() %}<option value="{{ code }}"{% if code == 'fr' %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     <label>Voix<select name="voice"><option value="">Selon le genre</option>{% for v in voices %}<option value="{{ v }}">{{ v|capitalize }}</option>{% endfor %}</select></label>
-    <label>Qualité<select name="tier">{% for key, t in tiers.items() %}<option value="{{ key }}"{% if key == 'premium' %} selected{% endif %}>{{ key }} · {{ t.width }}×{{ t.height }} · {{ t.max_seconds }} s</option>{% endfor %}</select></label>
+    <label>Qualité<select name="tier">{% for key, t in tiers.items() %}<option value="{{ key }}"{% if key == ('standard' if ai_ready else 'premium') %} selected{% endif %}>{{ key }} · {{ t.width }}×{{ t.height }} · {{ t.max_seconds }} s{% if ai_ready %} · vidéo IA ≈ {{ '%.2f'|format(ai_cost[key]) }} $ ({{ ai_scenes[key] }} plans){% endif %}</option>{% endfor %}</select></label>
   </div>
+  {% if ai_ready %}
+  <label class="check"><input type="checkbox" name="ai_video" value="1" checked>
+    <span><strong>Vraie vidéo IA</strong> ({{ ai_style }}) : chaque scène est filmée directement à partir du texte par l'IA (fal.ai), en plans de {{ clip_s }} s, avec des personnages qui bougent. Aucune photo. Le prix indiqué est une estimation pour les plans vidéo ; la voix et le texte s'ajoutent (quelques centimes). Si un plan échoue deux fois, la vidéo échoue et elle est rendue au quota.</span></label>
+  {% elif ai_mode == 'off' %}
+  <p class="muted small">Vraie vidéo IA désactivée (Réglages).</p>
+  {% else %}
+  <p class="notice notice-warn">Pour la vraie vidéo IA, ajoute la clé fal.ai dans Réglages.</p>
+  {% endif %}
   <button class="btn" type="submit">Fabriquer</button>
 </form>
 <h2>Mes vidéos</h2>
@@ -21,7 +29,7 @@
   <thead><tr><th>Histoire</th><th>Statut</th><th>Qualité</th><th>Coût IA</th><th>Exemple public</th><th></th></tr></thead>
   <tbody>
   {% for ep in episodes %}
-    <tr><td><a href="/app/episode/{{ ep.id }}">{{ ep.story.title or ep.prompt[:60] }} #{{ ep.number }}</a></td><td>{{ ep.status }}</td><td>{{ ep.tier }}</td><td>{{ micros(ep.cost_micros) }}</td>
+    <tr><td><a href="/app/episode/{{ ep.id }}">{{ ep.story.title or ep.prompt[:60] }} #{{ ep.number }}</a></td><td>{{ ep.status }}{% if ep.error %}<br><small class="muted">{{ ep.error[:200] }}</small>{% endif %}</td><td>{{ ep.tier }}{% if ep.ai_video %} · <strong>vidéo IA</strong>{% endif %}</td><td>{{ micros(ep.cost_micros) }}</td>
       <td>{% if ep.status == 'done' %}<form method="post" action="/admin/videos/{{ ep.id }}/exemple">{{ m.csrf_field() }}<button class="btn btn-sm {{ '' if ep.is_example else 'btn-ghost' }}">{{ 'Publié — retirer' if ep.is_example else 'Publier' }}</button></form>{% endif %}</td>
       <td>{% if not ep.in_progress %}<form method="post" action="/admin/videos/{{ ep.id }}/supprimer" data-confirm="Supprimer cette vidéo ?">{{ m.csrf_field() }}<input type="hidden" name="back" value="/admin/videos"><button class="link-danger">Supprimer</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="6" class="muted">Aucune vidéo.</td></tr>{% endfor %}

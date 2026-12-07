@@ -32,6 +32,7 @@ STATUS_LABELS = {
     "images": "Création des images…",
     "voice": "Enregistrement de la voix…",
     "rendering": "Montage de la vidéo…",
+    "filming": "Tournage des scènes par l'IA…",
     "done": "Ta vidéo est prête !",
     "failed": "La fabrication a échoué.",
     "refused": "Cette idée ne peut pas devenir une vidéo.",
@@ -163,7 +164,12 @@ def episode_page(request: Request, episode_id: int, db: Session = Depends(get_db
     busy = any(e.in_progress for e in story.episodes)
     return render(request, "app/episode.html", ep=ep, story=story, sequels=stories.sequels(ep),
                   can_continue=ep.status == "done" and ep.number == latest_done and not busy,
-                  q=quota_view(db, user), label=STATUS_LABELS.get(ep.status, ""))
+                  q=quota_view(db, user), label=STATUS_LABELS.get(_stage(ep), ""))
+
+
+def _stage(ep) -> str:
+    """Avec la vraie vidéo IA, l'étape « images » est le tournage des plans."""
+    return "filming" if ep.status == "images" and ep.ai_video else ep.status
 
 
 @router.get("/episode/{episode_id}/etat")
@@ -171,7 +177,7 @@ def episode_state(request: Request, episode_id: int, db: Session = Depends(get_d
                   user: User = Depends(require_user)):
     ep = own_episode(db, user, episode_id)
     return JSONResponse({"status": ep.status, "progress": ep.progress,
-                         "label": translate(request.state.lang, STATUS_LABELS.get(ep.status, ""))},
+                         "label": translate(request.state.lang, STATUS_LABELS.get(_stage(ep), ""))},
                         headers={"Cache-Control": "no-store"})
 
 

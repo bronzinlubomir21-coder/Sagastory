@@ -14,14 +14,15 @@ from .. import audit, emails
 from .. import settings_store as cfg
 from ..config import get_settings
 from ..db import get_db, utcnow
-from ..models import (AuditLog, ContactMessage, CostEntry, Donation, Episode, ModerationEvent, OutboxEmail, PackPurchase,
+from ..models import (AuditLog, ContactMessage, CostEntry, Donation, Episode, Invitation, ModerationEvent, OutboxEmail,
+                      PackPurchase,
                       Partner, PromoCode, PromoRedemption, Story, User)
-from ..pipeline import costs
+from ..pipeline import aivideo, costs
 from ..pipeline.providers import providers
 from ..pipeline.queue import enqueue_episode
 from ..plans import DEFAULT_VOICE, GENRES, PAID_PLANS, PLANS, STORY_LANGUAGES, TIERS, VOICES
 from ..security import mask
-from ..services import account, billing, deletion, partners, promo, stories
+from ..services import account, billing, deletion, early, partners, promo, stories
 from ..web import csrf_guard, redirect, render, require_admin
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(csrf_guard)])
@@ -29,9 +30,10 @@ router = APIRouter(prefix="/admin", dependencies=[Depends(csrf_guard)])
 SETTING_GROUPS = {
     "ia": ["text_model", "text_effort", "image_provider", "image_model_standard", "image_model_premium",
            "image_quality_standard", "image_quality_premium", "fal_model_standard", "fal_model_premium",
-           "voice_provider", "voice_model_standard", "voice_model_premium"],
+           "voice_provider", "voice_model_standard", "voice_model_premium",
+           "ai_video_mode", "ai_video_style", "fal_video_model", "video_clip_seconds"],
     "prix": ["usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "price_image_standard",
-             "price_image_premium", "price_voice_per_1k_chars", "spend_alert_eur"],
+             "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "spend_alert_eur"],
     "site": ["enabled_genres", "min_age", "max_signups_per_ip", "indexing_enabled"],
     "mail": ["smtp_host", "smtp_port", "smtp_user", "mail_from", "contact_email"],
     "legal": ["legal_editor", "legal_address", "legal_registration", "legal_vat", "legal_phone",
@@ -41,9 +43,11 @@ SETTING_GROUPS = {
 SECRET_KEYS = ["anthropic_api_key", "openai_api_key", "fal_api_key", "stripe_secret_key",
                "stripe_webhook_secret", "smtp_password"]
 CHOICES = {"image_provider": ("openai", "fal", "demo"), "voice_provider": ("openai", "demo"),
+           "ai_video_mode": ("off", "admin", "all"), "video_clip_seconds": ("6", "8", "10"),
+           "ai_video_style": tuple(aivideo.STYLES),
            "text_effort": ("low", "medium", "high", "xhigh", "max")}
 NUMBERS = {"usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "price_image_standard",
-           "price_image_premium", "price_voice_per_1k_chars", "spend_alert_eur", "min_age",
+           "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "spend_alert_eur", "min_age",
            "max_signups_per_ip", "smtp_port"}
 
 
@@ -84,6 +88,71 @@ def site_access(request: Request, action: str = Form(""), db: Session = Depends(
         audit.log(db, admin.email, "site_ouvert" if action == "open" else "site_ferme", "site")
         db.commit()
     return redirect("/admin", "saved")
+
+
+# --- Accès avant l'ouverture --------------------------------------------------------
+
+def _mask(email: str) -> str:
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}"
+
+
+@router.get("/acces")
+def early_page(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    return render(request, "admin/access.html", members=early.members(db), invitations=early.pending(db),
+                  site_public=cfg.get_bool("site_public", db))
+
+
+@router.post("/acces/inviter")
+def early_invite(request: Request, email: str = Form(""), db: Session = Depends(get_db),
+                 admin: User = Depends(require_admin)):
+    """Invite une personne : un compte existant reçoit l'accès tout de suite, sinon un lien d'inscription."""
+    from .auth import EMAIL_RE, base_url
+    email = email.strip().lower()
+    if not EMAIL_RE.match(email) or len(email) > 255:
+        return redirect("/admin/acces", "error")
+    user = db.scalar(select(User).where(User.email == email))
+    if user is not None:
+        if user.is_admin:
+            return redirect("/admin/acces")
+        user.early_access = True
+        audit.log(db, admin.email, "acces_ouvert", user.customer_no)
+        db.commit()
+        emails.send_access_granted(db, user.email, user.lang, f"{base_url()}/{user.lang}/connexion")
+        return redirect("/admin/acces", "admin_ok")
+    token = early.invite(db, email)
+    audit.log(db, admin.email, "invitation_envoyee", _mask(email))
+    db.commit()
+    emails.send_invitation(db, email, "fr", f"{base_url()}/invitation/{token}")
+    return redirect("/admin/acces", "admin_ok")
+
+
+@router.post("/acces/invitation/{invitation_id}/annuler")
+def early_cancel(request: Request, invitation_id: int, db: Session = Depends(get_db),
+                 admin: User = Depends(require_admin)):
+    inv = db.get(Invitation, invitation_id)
+    if inv is not None and inv.used_at is None:
+        audit.log(db, admin.email, "invitation_annulee", _mask(inv.email))
+        db.delete(inv)
+        db.commit()
+    return redirect("/admin/acces", "admin_ok")
+
+
+@router.post("/clients/{user_id}/acces")
+def set_early_access(request: Request, user_id: int, action: str = Form(""), back: str = Form(""),
+                     db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Donne ou retire l'accès au site fermé pour ce compte."""
+    user = _client(db, user_id)
+    target = "/admin/acces" if back == "acces" else f"/admin/clients/{user_id}"
+    if user.is_admin or action not in ("on", "off"):
+        return redirect(target)
+    user.early_access = action == "on"
+    audit.log(db, admin.email, "acces_ouvert" if action == "on" else "acces_retire", user.customer_no)
+    db.commit()
+    if action == "on":
+        from .auth import base_url
+        emails.send_access_granted(db, user.email, user.lang, f"{base_url()}/{user.lang}/connexion")
+    return redirect(target, "admin_ok")
 
 
 @router.post("/paiements")
@@ -407,13 +476,18 @@ def videos_page(request: Request, db: Session = Depends(get_db), admin: User = D
     mine = db.scalars(select(Episode).where(Episode.user_id == admin.id).order_by(Episode.created_at.desc())
                       .limit(60)).all()
     return render(request, "admin/videos.html", episodes=mine, genres=GENRES, languages=STORY_LANGUAGES,
-                  voices=VOICES, tiers=TIERS, error=None, prov=providers(db))
+                  voices=VOICES, tiers=TIERS, error=None, prov=providers(db),
+                  ai_ready=aivideo.available(db), ai_mode=cfg.get("ai_video_mode", db),
+                  ai_cost={k: aivideo.estimate_usd(t, db) for k, t in TIERS.items()},
+                  ai_scenes={k: aivideo.scene_count(t, db) for k, t in TIERS.items()},
+                  clip_s=aivideo.clip_seconds(db),
+                  ai_style=aivideo.STYLE_NAMES[aivideo.style(db)])
 
 
 @router.post("/videos")
 def videos_create(request: Request, idea: str = Form(""), genre: str = Form("mystere"), language: str = Form("fr"),
-                  voice: str = Form(""), tier: str = Form("premium"), db: Session = Depends(get_db),
-                  admin: User = Depends(require_admin)):
+                  voice: str = Form(""), tier: str = Form("premium"), ai_video: str | None = Form(None),
+                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     idea = " ".join(idea.split())
     if not 5 <= len(idea) <= 500 or genre not in GENRES or language not in STORY_LANGUAGES or tier not in TIERS:
         return redirect("/admin/videos", "error")
@@ -421,6 +495,7 @@ def videos_create(request: Request, idea: str = Form(""), genre: str = Form("mys
     reservation = account.reserve(db, admin, admin_tier=tier)
     story = stories.new_story(db, admin, genre, language, voice)
     ep = stories.create_episode(db, admin, story, idea, reservation)
+    ep.ai_video = bool(ai_video) and aivideo.available(db)
     db.commit()
     enqueue_episode(ep.id, priority=True)
     return redirect(f"/app/episode/{ep.id}")

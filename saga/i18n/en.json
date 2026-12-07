@@ -574,5 +574,12 @@
  "Slovaquie": "Slovakia",
  "Slovénie": "Slovenia",
  "Suède": "Sweden",
- "Royaume-Uni": "United Kingdom"
+ "Royaume-Uni": "United Kingdom",
+ "Tournage des scènes par l'IA…": "The AI is filming the scenes…",
+ "Bonjour,\n\nTu es invité(e) à découvrir SagaStory avant son ouverture au public. Crée ton compte avec cette adresse e-mail en ouvrant ce lien :\n{link}\n\nIl est valable 30 jours. Si tu ne t'attendais pas à ce message, ignore-le.": "Hello,\n\nYou are invited to try SagaStory before it opens to the public. Create your account with this email address by opening this link:\n{link}\n\nIt is valid for 30 days. If you were not expecting this message, ignore it.",
+ "Ton invitation à découvrir SagaStory": "Your invitation to try SagaStory",
+ "Bonjour,\n\nTu as accès à SagaStory avant son ouverture au public. Connecte-toi avec ton compte habituel :\n{link}": "Hello,\n\nYou have access to SagaStory before it opens to the public. Sign in with your usual account:\n{link}",
+ "Ton accès à SagaStory est ouvert": "Your SagaStory access is open",
+ "Cette invitation n'est plus valable. Demande un nouveau lien.": "This invitation is no longer valid. Ask for a new link.",
+ "Utilise l'adresse e-mail qui a reçu l'invitation.": "Use the email address that received the invitation."
 }

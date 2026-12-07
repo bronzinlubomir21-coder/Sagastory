@@ -38,6 +38,11 @@ def sequels(ep: Episode) -> list[dict]:
     return [s for s in data if isinstance(s, dict)][:3]
 
 
+def _ai_video_for(db: Session, user: User) -> bool:
+    from ..pipeline import aivideo
+    return aivideo.available(db) and aivideo.enabled_for(user, db)
+
+
 def create_episode(db: Session, user: User, story: Story, prompt: str,
                    reservation: account.Reservation) -> Episode:
     number = 1 + max((e.number for e in story.episodes), default=0)
@@ -45,7 +50,8 @@ def create_episode(db: Session, user: User, story: Story, prompt: str,
                  tier=reservation.tier, watermark=reservation.watermark,
                  quota_source=reservation.source,
                  pack_id=reservation.pack.id if reservation.pack else None,
-                 counted=reservation.source != "admin", status="queued", progress=0)
+                 counted=reservation.source != "admin", status="queued", progress=0,
+                 ai_video=_ai_video_for(db, user))
     db.add(ep)
     story.updated_at = utcnow()
     db.flush()

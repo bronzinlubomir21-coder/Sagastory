@@ -11,7 +11,7 @@
       <button class="btn btn-ghost btn-sm" type="submit">Fermer le site</button>
     </form>
   {% else %}
-    <p><strong class="todo">● Site fermé.</strong> Les visiteurs voient « Bientôt disponible ». Toi seul (admin connecté) vois tout le site.</p>
+    <p><strong class="todo">● Site fermé.</strong> Les visiteurs voient « Bientôt disponible ». Seuls toi (admin connecté) et les personnes que tu as choisies voient le site : <a href="/admin/acces">Accès avant ouverture</a>.</p>
     {% if checks|rejectattr(1)|list|length > 2 %}<p class="small muted">Il reste des points en rouge dans « Avant d'ouvrir le site » : mentions légales et CGV sont obligatoires avant de vendre.</p>{% endif %}
     <form method="post" action="/admin/site" data-confirm="Ouvrir le site au public maintenant ?">
       {{ m.csrf_field() }}<input type="hidden" name="action" value="open">

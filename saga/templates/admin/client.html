@@ -61,6 +61,15 @@
     {% if c.unlimited %}<p class="muted small">Chaque vidéo coûte de l'IA : surveille la « Dépense IA » de ce client.</p>{% endif %}
     {% endif %}
     {% if not c.is_admin %}
+    <form method="post" action="/admin/clients/{{ c.id }}/acces" class="form inline">
+      {{ m.csrf_field() }}
+      {% if c.early_access %}
+        <p><strong>Accès avant l'ouverture : oui</strong> (voit le site même fermé)</p>
+        <button class="btn btn-sm btn-ghost" name="action" value="off">Retirer l'accès avant ouverture</button>
+      {% else %}
+        <button class="btn btn-sm" name="action" value="on">Donner l'accès au site fermé</button>
+      {% endif %}
+    </form>
     <form method="post" action="/admin/clients/{{ c.id }}/forfait" class="form">
       {{ m.csrf_field() }}
       <label>Offrir un forfait

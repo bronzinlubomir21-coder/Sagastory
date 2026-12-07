@@ -22,7 +22,7 @@ from ..i18n import translate
 from ..models import Episode, ModerationEvent, Story, User
 from ..plans import DEFAULT_VOICE, GENRE_NAMES, TIERS, Tier, scene_count
 from ..services import account, stories
-from . import costs, images, render, voice, writer
+from . import aivideo, costs, images, render, voice, writer
 from .providers import providers
 
 log = logging.getLogger("saga.job")
@@ -154,37 +154,61 @@ def _make(db: Session, ep: Episode) -> None:
         db.commit()
         costs.check_spend_alert(db)
         return
-    scenes = fit_scenes(script.scenes, scene_count(tier))
+    ai = bool(ep.ai_video)
+    if ai and not aivideo.available(db):
+        raise aivideo.VideoError("Vidéo IA indisponible : clé fal.ai absente ou vidéo IA coupée dans Réglages.")
+    scenes = fit_scenes(script.scenes, aivideo.scene_count(tier, db) if ai else scene_count(tier))
     ep.script_json = json.dumps(dataclasses.asdict(script), ensure_ascii=False)
     ep.title = script.episode_title[:200]
     ep.cost_micros = spent
     _save(db, ep, "images", 12)
 
-    # 2. Images (plusieurs en parallèle)
-    img_paths = [work / f"scene_{i:03d}.jpg" for i in range(len(scenes))]
-    failed: dict[int, images.ImageError] = {}
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {pool.submit(_image, prov["image"], story.genre, i, sc.image_prompt,
-                               script.characters, tier, img_paths[i]): i for i, sc in enumerate(scenes)}
-        for count, fut in enumerate(as_completed(futures), 1):
-            i = futures[fut]
-            try:
-                usd = fut.result()
-                if usd:
-                    spent += costs.record(db, provider=prov["image"], kind="image", usd=usd,
-                                          detail=f"{tier.key} #{i + 1}", user_id=user.id, episode_id=ep.id)
-            except images.ImageError as exc:
-                failed[i] = exc
-            ep.cost_micros = spent
-            _save(db, ep, progress=12 + 48 * count / len(scenes))
-    if failed:
-        hard = [e for e in failed.values() if str(e) != "safety"]
-        if hard or len(failed) == len(scenes):
-            raise hard[0] if hard else images.ImageError("Toutes les images ont été bloquées.")
-        ok = [i for i in range(len(scenes)) if i not in failed]
-        for i in failed:  # on reprend l'image réussie la plus proche
-            nearest = min(ok, key=lambda k: abs(k - i))
-            shutil.copyfile(img_paths[nearest], img_paths[i])
+    img_paths: list[Path | None] = [None] * len(scenes)
+    clip_paths: list[Path | None] = [None] * len(scenes)
+    if ai:
+        # 2. Vraie vidéo IA : chaque scène est filmée à partir du texte, sans aucune image
+        shot = aivideo.settings(db)  # lu ici : pas de session partagée entre les fils
+        look = aivideo.style(db)
+        pool = ThreadPoolExecutor(max_workers=3)
+        try:
+            futures = {pool.submit(aivideo.generate, aivideo.build_prompt(sc.image_prompt, script.characters, look),
+                                   work / f"ai_{i:03d}.mp4", shot): i for i, sc in enumerate(scenes)}
+            for count, fut in enumerate(as_completed(futures), 1):
+                i = futures[fut]
+                usd = fut.result()  # un plan raté deux fois fait échouer l'épisode (rendu au quota)
+                clip_paths[i] = work / f"ai_{i:03d}.mp4"
+                spent += costs.record(db, provider="fal", kind="video", usd=usd,
+                                      detail=f"{tier.key} plan #{i + 1}", user_id=user.id, episode_id=ep.id)
+                ep.cost_micros = spent
+                _save(db, ep, progress=12 + 48 * count / len(scenes))
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)  # en cas d'échec, les plans pas encore lancés sont annulés
+    else:
+        # 2. Images (plusieurs en parallèle)
+        img_paths = [work / f"scene_{i:03d}.jpg" for i in range(len(scenes))]
+        failed: dict[int, images.ImageError] = {}
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = {pool.submit(_image, prov["image"], story.genre, i, sc.image_prompt,
+                                   script.characters, tier, img_paths[i]): i for i, sc in enumerate(scenes)}
+            for count, fut in enumerate(as_completed(futures), 1):
+                i = futures[fut]
+                try:
+                    usd = fut.result()
+                    if usd:
+                        spent += costs.record(db, provider=prov["image"], kind="image", usd=usd,
+                                              detail=f"{tier.key} #{i + 1}", user_id=user.id, episode_id=ep.id)
+                except images.ImageError as exc:
+                    failed[i] = exc
+                ep.cost_micros = spent
+                _save(db, ep, progress=12 + 48 * count / len(scenes))
+        if failed:
+            hard = [e for e in failed.values() if str(e) != "safety"]
+            if hard or len(failed) == len(scenes):
+                raise hard[0] if hard else images.ImageError("Toutes les images ont été bloquées.")
+            ok = [i for i in range(len(scenes)) if i not in failed]
+            for i in failed:  # on reprend l'image réussie la plus proche
+                nearest = min(ok, key=lambda k: abs(k - i))
+                shutil.copyfile(img_paths[nearest], img_paths[i])
 
     # 3. Voix off
     _save(db, ep, "voice", 60)
@@ -211,14 +235,16 @@ def _make(db: Session, ep: Episode) -> None:
         "title": f"{title} – {script.episode_title}"[:200],
         "artist": "SagaStory",
         "genre": genre_label,
-        "comment": "AI-generated: story, images and voice were generated by artificial intelligence (SagaStory).",
+        "comment": ("AI-generated: story, video and voice were generated by artificial intelligence (SagaStory)."
+                    if ai else "AI-generated: story, images and voice were generated by artificial intelligence (SagaStory)."),
         "description": "AI-generated content",
         "ai_generated": "true",
         "generator": "SagaStory",
     }
     final, thumb = work / "final.mp4", work / "thumb.jpg"
     result = render.render(
-        scenes=[render.RenderScene(img_paths[i], audio_paths[i], sc.narration) for i, sc in enumerate(scenes)],
+        scenes=[render.RenderScene(img_paths[i], audio_paths[i], sc.narration, clip_paths[i])
+                for i, sc in enumerate(scenes)],
         tier=tier, genre=story.genre, language=story.language, labels=labels, watermark=ep.watermark,
         story_title=title, episode_title=script.episode_title, episode_no=ep.number, work=work,
         out=final, thumb=thumb, metadata=metadata,

@@ -24,7 +24,7 @@ from ..i18n import UI_LANGS
 from ..models import User, UserSession
 from ..security import (LANG_COOKIE, decrypt, encrypt, hash_ip, hash_password, password_problem,
                         verify_password)
-from ..services import account, company, deletion, profile, registry, tokens
+from ..services import account, company, deletion, early, profile, registry, tokens
 from ..web import (LoginRequired, client_ip, cookie_secure, csrf_guard, end_session, optional_user,
                    redirect, render, require_user, safe_next, start_session)
 
@@ -67,8 +67,26 @@ def signup_form(request: Request, lang: str, db: Session = Depends(get_db),
     check_lang(lang)
     if user:
         return redirect("/app")
-    return render(request, "auth/signup.html", min_age=cfg.get_int("min_age", db), errors={}, form={},
+    form = {}
+    if not early.site_open(db):  # site fermé : on arrive ici avec un lien d'invitation
+        inv = early.find(db, request.cookies.get(early.INVITE_COOKIE))
+        form = {"email": inv.email} if inv else {}
+    return render(request, "auth/signup.html", min_age=cfg.get_int("min_age", db), errors={}, form=form,
                   countries=company.COUNTRIES)
+
+
+@router.get("/invitation/{token}")
+def open_invitation(request: Request, token: str, db: Session = Depends(get_db)):
+    """Lien reçu par e-mail : ouvre la page d'inscription même si le site est fermé."""
+    inv = early.find(db, token)
+    if inv is None:
+        return redirect(f"/{request.state.lang}/connexion", "link_invalid")
+    if db.scalar(select(User.id).where(User.email == inv.email)):
+        return redirect(f"/{request.state.lang}/connexion")
+    resp = redirect(f"/{request.state.lang}/inscription")
+    resp.set_cookie(early.INVITE_COOKIE, token, max_age=early.INVITE_DAYS * 86400, httponly=True,
+                    samesite="lax", secure=cookie_secure())
+    return resp
 
 
 @router.post("/{lang}/inscription")
@@ -114,6 +132,13 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
         errors["password"] = PASSWORD_ERRORS[problem]
     if not terms_ok:
         errors["terms"] = "Merci d'accepter les conditions d'utilisation."
+    invitation = None
+    if not early.site_open(db):  # site fermé : seule l'adresse invitée peut créer son compte
+        invitation = early.find(db, request.cookies.get(early.INVITE_COOKIE))
+        if invitation is None:
+            errors["email"] = "Cette invitation n'est plus valable. Demande un nouveau lien."
+        elif email != invitation.email:
+            errors["email"] = "Utilise l'adresse e-mail qui a reçu l'invitation."
     ip = _ip(request)
     if not errors and not ratelimit.hit(f"signup:{ip}", 10, 3600):
         errors["email"] = "Trop d'essais. Attends quelques minutes puis réessaie."
@@ -139,6 +164,9 @@ def signup(request: Request, lang: str, email: str = Form(""), password: str = F
                     birth_date=born, stripe_customer_id=stripe_id)
         if biz:
             company.apply(user, biz)
+        if invitation is not None:
+            user.early_access = True
+            invitation.used_at = utcnow()
         db.add(user)
         db.commit()
         if stripe_id:
@@ -187,7 +215,7 @@ def login_form(request: Request, lang: str, next: str = "", user: User | None = 
             if not request.state.session.twofa_ok:
                 return redirect("/admin/2fa")
             return redirect(safe_next(next, "/admin"))
-        if cfg.get_bool("site_public"):
+        if cfg.get_bool("site_public") or early.has_access(user):
             return redirect(safe_next(next))
         # Site fermé : un compte client connecté n'a accès à rien. On affiche quand même le
         # formulaire pour pouvoir se connecter avec un autre compte (l'administrateur).

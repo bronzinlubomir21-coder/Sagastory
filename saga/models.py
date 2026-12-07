@@ -62,6 +62,8 @@ class User(Base):
     country: Mapped[str | None] = mapped_column(String(2))
     # Pro sans limite de vidéos ni de stockage, accordé par l'admin (actif seulement en Pro)
     unlimited: Mapped[bool | None] = mapped_column(Boolean, default=False)
+    # Accès avant l'ouverture : voit le site même quand il est fermé au public
+    early_access: Mapped[bool | None] = mapped_column(Boolean, default=False)
     # Fin d'un accès payant ou offert : les vidéos en trop restent 30 jours
     paid_ended_at: Mapped[datetime | None] = mapped_column(DateTime)
 
@@ -99,6 +101,18 @@ class EmailToken(Base):
     purpose: Mapped[str] = mapped_column(String(16))  # verify | reset | email_change
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     new_email: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Invitation(Base):
+    """Invitation à découvrir le site avant son ouverture (envoyée par l'admin)."""
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     used_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -156,6 +170,7 @@ class Episode(Base):
     refusal_reason: Mapped[str | None] = mapped_column(Text)
     tier: Mapped[str] = mapped_column(String(12), default="standard")  # standard | hd | premium
     watermark: Mapped[bool] = mapped_column(Boolean, default=True)
+    ai_video: Mapped[bool | None] = mapped_column(Boolean, default=False)  # plans filmés par l'IA
     quota_source: Mapped[str] = mapped_column(String(8), default="plan")  # plan | pack | admin
     pack_id: Mapped[int | None] = mapped_column(ForeignKey("pack_purchases.id", ondelete="SET NULL"))
     counted: Mapped[bool] = mapped_column(Boolean, default=True)

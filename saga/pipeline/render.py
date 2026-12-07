@@ -40,9 +40,10 @@ class RenderError(Exception):
 
 @dataclass
 class RenderScene:
-    image: Path
+    image: Path | None
     audio: Path
     text: str
+    video: Path | None = None  # plan filmé par l'IA (vraie vidéo IA : pas d'image du tout)
 
 
 @dataclass
@@ -161,12 +162,38 @@ def render_clip(index: int, image: Path, frames: int, tier: Tier, work: Path) ->
     return out
 
 
+def render_video_clip(index: int, video: Path, frames: int, tier: Tier, work: Path) -> Path:
+    """Plan filmé par l'IA, recadré au format de la vidéo et calé sur la durée de la scène.
+
+    Trop court : il est un peu ralenti (au plus x1,3), puis sa dernière image reste affichée."""
+    w, h = tier.width, tier.height
+    need = frames / FPS
+    have = max(0.5, probe_duration(video))
+    slow = min(1.3, max(1.0, need / have))
+    vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},"
+          f"setpts={slow:.4f}*PTS,fps={FPS},tpad=stop_mode=clone:stop_duration={need + 1:.2f},"
+          f"setsar=1,format=yuv420p")
+    out = work / f"clip_{index:03d}.mp4"
+    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf", vf,
+         "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+         "-r", str(FPS), "-an", str(out)])
+    return out
+
+
+def _clip(index: int, scene: RenderScene, frames: int, tier: Tier, work: Path) -> Path:
+    if scene.video is not None:
+        return render_video_clip(index, scene.video, frames, tier, work)
+    if scene.image is None:
+        raise RenderError(f"Scène {index + 1} sans image ni plan vidéo.")
+    return render_clip(index, scene.image, frames, tier, work)
+
+
 def render_clips(scenes: list[RenderScene], timing: Timing, tier: Tier, work: Path,
                  on_progress: Callable[[float], None] | None = None) -> list[Path]:
     workers = max(1, min(2, os.cpu_count() or 1))
     clips: list[Path | None] = [None] * len(scenes)
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(render_clip, i, sc.image, timing.frames[i], tier, work): i
+        futures = {pool.submit(_clip, i, sc, timing.frames[i], tier, work): i
                    for i, sc in enumerate(scenes)}
         done = 0
         for fut in futures:
@@ -334,6 +361,14 @@ def make_thumbnail(image: Path, out: Path) -> None:
         fit_cover(img, 360, 640).save(out, "JPEG", quality=85)
 
 
+def thumbnail_from_video(video: Path, out: Path, work: Path) -> None:
+    """Miniature tirée d'un plan filmé (vers la première seconde)."""
+    frame = work / "thumb_frame.png"
+    at = min(1.0, max(0.0, probe_duration(video) / 3))
+    run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{at:.2f}", "-i", str(video), "-frames:v", "1", str(frame)])
+    make_thumbnail(frame, out)
+
+
 def render(*, scenes: list[RenderScene], tier: Tier, genre: str, language: str, labels: dict,
            watermark: bool, story_title: str, episode_title: str, episode_no: int, work: Path,
            out: Path, thumb: Path, metadata: dict[str, str],
@@ -355,5 +390,8 @@ def render(*, scenes: list[RenderScene], tier: Tier, genre: str, language: str, 
     final_mux(video, narration, music, out, timing.total, metadata, work)
     if on_progress:
         on_progress(1.0)
-    make_thumbnail(scenes[0].image, thumb)
+    if scenes[0].image is not None:
+        make_thumbnail(scenes[0].image, thumb)
+    else:
+        thumbnail_from_video(scenes[0].video, thumb, work)
     return RenderResult(duration=probe_duration(out), size=out.stat().st_size)
