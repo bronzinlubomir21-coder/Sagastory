@@ -42,7 +42,8 @@ MOTION = ("The characters are clearly animated and act out the scene with full-b
           "gesture with their hands, react, talk with visible mouth movement and changing facial expressions. "
           "Continuous lively motion from the first to the last frame, never a still image, dynamic camera that "
           "follows the action")
-SAFE = ("Vertical 9:16 framing, the same characters keep the same look in every shot, all characters are adults. "
+SAFE = ("Vertical 9:16 framing, the same characters keep the same look in every shot, all characters are adults, "
+        "no nudity. "
         "No text, no letters, no captions, no subtitles, no logo, no watermark.")
 
 

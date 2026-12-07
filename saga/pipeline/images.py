@@ -19,7 +19,7 @@ STYLE = {
     "romance": "warm cinematic illustration, golden hour light, soft glow, gentle pastel palette, intimate framing",
 }
 SAFE_SUFFIX = ("vertical 9:16 composition, highly detailed, no text, no letters, no captions, "
-               "no logo, no watermark, all characters are adults")
+               "no logo, no watermark, all characters are adults, no nudity")
 DEMO_COLORS = {"mystere": ((18, 32, 47), (176, 120, 52)), "horreur": ((10, 10, 14), (90, 20, 30)),
                "romance": ((60, 22, 52), (240, 150, 120))}
 ALLOWED_FAL_HOSTS = (".fal.media", ".fal.run", ".fal.ai")

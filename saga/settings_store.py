@@ -34,6 +34,9 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     "fal_video_model": ("fal-ai/ltx-2.3/text-to-video/fast", False, None),
     "video_clip_seconds": ("6", False, None),
     "ai_video_style": ("cartoon3d", False, None),         # cartoon3d | cartoon2d | realiste
+    # Bruitages d'ambiance sous la voix (fal.ai) : on | off
+    "sfx_mode": ("on", False, None),
+    "fal_sfx_model": ("fal-ai/elevenlabs/sound-effects/v3", False, None),
     "voice_provider": ("openai", False, None),           # openai | demo
     "voice_model_standard": ("gpt-4o-mini-tts", False, None),
     "voice_model_premium": ("gpt-4o-mini-tts", False, None),
@@ -45,6 +48,7 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     "price_image_premium": ("0.02", False, None),
     "price_voice_per_1k_chars": ("0.015", False, None),
     "price_video_per_second": ("0.06", False, None),
+    "price_sfx_per_second": ("0.002", False, None),
     # Alerte de dépense de l'admin
     "spend_alert_eur": ("20", False, None),
     "spend_alert_last_day": ("", False, None),

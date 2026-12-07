@@ -21,8 +21,8 @@ from ..db import new_session, utcnow
 from ..i18n import translate
 from ..models import Episode, ModerationEvent, Story, User
 from ..plans import DEFAULT_VOICE, GENRE_NAMES, TIERS, Tier, scene_count
-from ..services import account, stories
-from . import aivideo, costs, images, render, voice, writer
+from ..services import account, profile, stories
+from . import aivideo, costs, images, render, sfx, voice, writer
 from .providers import providers
 
 log = logging.getLogger("saga.job")
@@ -52,7 +52,8 @@ def fit_scenes(scenes: list[writer.Scene], n: int) -> list[writer.Scene]:
     for k in range(n):
         group = scenes[round(k * size):round((k + 1) * size)]
         if group:
-            out.append(writer.Scene(" ".join(s.narration for s in group), group[0].image_prompt))
+            out.append(writer.Scene(" ".join(s.narration for s in group), group[0].image_prompt,
+                                    next((s.sound for s in group if s.sound), "")))
     return out
 
 
@@ -140,7 +141,7 @@ def _make(db: Session, ep: Episode) -> None:
             idea=ep.prompt, genre=story.genre, language=story.language, ui_language=user.lang,
             tier=tier, episode_no=ep.number, summary=story.summary, characters=story.visual_bible,
             previous_title=prev.title if prev else "", story_title=story.title,
-            ending="single" if single else ("finale" if is_final else ""))
+            ending="single" if single else ("finale" if is_final else ""), adult=profile.is_adult(user))
         script = writer.write_with_claude(request, cfg.get("anthropic_api_key", db),
                                           translate(user.lang, REFUSAL_FALLBACK))
     if script.cost_usd:
@@ -229,6 +230,28 @@ def _make(db: Session, ep: Episode) -> None:
             ep.cost_micros = spent
             _save(db, ep, progress=60 + 15 * count / len(scenes))
 
+    # 3 bis. Bruitages d'ambiance : un plus, jamais bloquant
+    sound_paths: list[Path | None] = [None] * len(scenes)
+    wanted = [(i, sc.sound) for i, sc in enumerate(scenes) if sc.sound][:sfx.MAX_PER_EPISODE]
+    if wanted and sfx.available(db):
+        setting = sfx.settings(db)
+        lengths = {i: render.probe_duration(audio_paths[i]) + render.LEAD + render.TAIL for i, _ in wanted}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = {pool.submit(sfx.generate, text, lengths[i], work / f"sfx_{i:03d}.mp3", setting): i
+                       for i, text in wanted}
+            for fut in as_completed(futures):
+                i = futures[fut]
+                try:
+                    usd = fut.result()
+                except Exception as exc:  # noqa: BLE001 - la scène reste simplement sans bruitage
+                    log.warning("épisode %s : bruitage de la scène %s abandonné (%s)", ep.id, i + 1, exc)
+                    continue
+                sound_paths[i] = work / f"sfx_{i:03d}.mp3"
+                spent += costs.record(db, provider="fal", kind="sound", usd=usd, detail=f"bruitage #{i + 1}",
+                                      user_id=user.id, episode_id=ep.id)
+        ep.cost_micros = spent
+        db.commit()
+
     # 4. Montage
     _save(db, ep, "rendering", 76)
     labels = {k: (script.labels.get(k) or v) for k, v in DEFAULT_LABELS.items()}
@@ -249,7 +272,7 @@ def _make(db: Session, ep: Episode) -> None:
     }
     final, thumb = work / "final.mp4", work / "thumb.jpg"
     result = render.render(
-        scenes=[render.RenderScene(img_paths[i], audio_paths[i], sc.narration, clip_paths[i])
+        scenes=[render.RenderScene(img_paths[i], audio_paths[i], sc.narration, clip_paths[i], sound_paths[i])
                 for i, sc in enumerate(scenes)],
         tier=tier, genre=story.genre, language=story.language, labels=labels, watermark=ep.watermark,
         story_title=title, episode_title="" if single else script.episode_title,

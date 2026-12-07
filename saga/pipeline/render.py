@@ -44,6 +44,7 @@ class RenderScene:
     audio: Path
     text: str
     video: Path | None = None  # plan filmé par l'IA (vraie vidéo IA : pas d'image du tout)
+    sound: Path | None = None  # bruitage d'ambiance sous la voix (facultatif)
 
 
 @dataclass
@@ -126,6 +127,36 @@ def build_narration(scenes: list[RenderScene], timing: Timing, work: Path) -> Pa
     out = work / "narration.wav"
     run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(parts),
          "-map", "[out]", "-ac", "1", str(out)])
+    return out
+
+
+# --- Bruitages d'ambiance ---------------------------------------------------------
+
+def build_effects(scenes: list[RenderScene], timing: Timing, work: Path) -> Path | None:
+    """Piste des bruitages : chacun joue sous sa scène, plus bas que la voix, avec un fondu."""
+    items = [(i, sc.sound) for i, sc in enumerate(scenes) if sc.sound is not None and sc.sound.is_file()]
+    if not items:
+        return None
+    total, starts = timing.total, timing.starts
+    inputs: list[str] = []
+    parts: list[str] = []
+    for k, (i, path) in enumerate(items):
+        inputs += ["-i", str(path)]
+        seg = max(0.5, timing.frames[i] / FPS - (END_CARD if i == len(scenes) - 1 else 0.0))
+        fade = min(0.6, seg / 4)
+        parts.append(f"[{k}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,"
+                     f"loudnorm=I=-25:TP=-3:LRA=11,aresample=44100,"
+                     f"apad=whole_dur={seg:.3f},atrim=0:{seg:.3f},asetpts=N/SR/TB,"
+                     f"afade=t=in:st=0:d=0.25,afade=t=out:st={seg - fade:.3f}:d={fade:.3f},"
+                     f"adelay={int(starts[i] * 1000)},apad=whole_dur={total:.3f}[e{k}]")
+    labels = "".join(f"[e{k}]" for k in range(len(items)))
+    if len(items) == 1:
+        parts.append(f"{labels}anull[out]")
+    else:
+        parts.append(f"{labels}amix=inputs={len(items)}:duration=longest:normalize=0[out]")
+    out = work / "effects.wav"
+    run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(parts),
+         "-map", "[out]", "-ac", "1", "-t", f"{total:.3f}", str(out)])
     return out
 
 
@@ -348,13 +379,17 @@ def build_ass(*, scenes: list[RenderScene], timing: Timing, tier: Tier, genre: s
 # --- Assemblage final --------------------------------------------------------------
 
 def final_mux(video: Path, narration: Path, music: Path, out: Path, total: float,
-              metadata: dict[str, str], work: Path) -> None:
+              metadata: dict[str, str], work: Path, effects: Path | None = None) -> None:
+    if effects is not None:
+        mix = "[1:a][m][3:a]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
+    else:
+        mix = "[1:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
     graph = ("[0:v]ass=subs.ass,fade=t=in:st=0:d=0.35[v];"
              "[2:a]volume=0.14[m];"
-             "[1:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-             "aformat=sample_rates=44100:channel_layouts=stereo[a]")
+             + mix + "aformat=sample_rates=44100:channel_layouts=stereo[a]")
+    extra = ["-i", effects.name] if effects is not None else []
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", video.name, "-i", narration.name,
-           "-i", music.name, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
+           "-i", music.name, *extra, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-profile:v", "high",
            "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "160k",
            "-t", f"{total:.3f}", "-movflags", "+faststart+use_metadata_tags"]
@@ -386,6 +421,7 @@ def render(*, scenes: list[RenderScene], tier: Tier, genre: str, language: str, 
     durations = [probe_duration(sc.audio) for sc in scenes]
     timing = plan_timing(durations, tier.max_seconds)
     narration = build_narration(scenes, timing, work)
+    effects = build_effects(scenes, timing, work)
     music = work / "music.wav"
     make_music(genre, timing.total + 0.5, music)
     clips = render_clips(scenes, timing, tier, work,
@@ -395,7 +431,7 @@ def render(*, scenes: list[RenderScene], tier: Tier, genre: str, language: str, 
         scenes=scenes, timing=timing, tier=tier, genre=genre, language=language, labels=labels,
         watermark=watermark, story_title=story_title, episode_title=episode_title,
         episode_no=episode_no), encoding="utf-8")
-    final_mux(video, narration, music, out, timing.total, metadata, work)
+    final_mux(video, narration, music, out, timing.total, metadata, work, effects)
     if on_progress:
         on_progress(1.0)
     if scenes[0].image is not None:

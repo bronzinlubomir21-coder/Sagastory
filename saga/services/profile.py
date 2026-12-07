@@ -41,3 +41,11 @@ def parse_birth_date(value: str) -> date | None:
 def age_on(born: date, today: date | None = None) -> int:
     today = today or date.today()
     return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
+def is_adult(user) -> bool:
+    """18 ans ou plus (date de naissance connue), ou l'admin. Sans date connue : non."""
+    if getattr(user, "is_admin", False):
+        return True
+    born = getattr(user, "birth_date", None)
+    return born is not None and age_on(born) >= 18

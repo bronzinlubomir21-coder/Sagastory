@@ -286,7 +286,6 @@
  "Résilier": "Cancel",
  "Résilier mon abonnement": "Cancel my subscription",
  "SagaStory fabrique l'épisode": "SagaStory makes the episode",
- "SagaStory refuse : les personnes réelles, les mineurs, le contenu sexuel, haineux ou violent, et les personnages ou marques qui appartiennent à d'autres. Une idée refusée ne compte pas dans ton forfait : reformule-la avec des personnages adultes inventés ou un monde original.": "SagaStory refuses: real people, minors, sexual, hateful or violent content, and characters or brands that belong to others. A refused idea does not count towards your plan: rephrase it with invented adult characters or an original world.",
  "SagaStory écrit l'histoire, crée les images, enregistre la voix et monte une vidéo verticale prête pour TikTok. À la fin de chaque épisode, tu choisis la suite parmi 3 idées.": "SagaStory writes the story, creates the images, records the voice and edits a vertical video ready for TikTok. At the end of each episode, you choose what happens next from 3 ideas.",
  "Sans engagement : résiliable en 3 clics, effet à la fin du mois payé.": "No commitment: cancel in 3 clicks, effective at the end of the paid month.",
  "Sans engagement : tu résilies en 3 clics depuis ton espace.": "No commitment: cancel in 3 clicks from your account.",
@@ -644,5 +643,6 @@
  "Le partage est arrêté.": "Sharing is stopped.",
  "Le projet partagé est retiré de ta liste.": "The shared project is removed from your list.",
  "Bonjour,\n\n{who} a partagé un projet avec toi : « {title} ». Pour regarder ou télécharger ses vidéos, ouvre ce lien :\n{link}\n\nCe projet ne prend pas de place dans ton espace : les vidéos restent chez la personne qui les a créées.": "Hello,\n\n{who} shared a project with you: “{title}”. To watch or download its videos, open this link:\n{link}\n\nThis project takes up no space in your storage: the videos stay with the person who made them.",
- "Un projet a été partagé avec toi": "A project was shared with you"
+ "Un projet a été partagé avec toi": "A project was shared with you",
+ "SagaStory refuse : les personnes réelles, les mineurs, le contenu sexuel explicite, haineux ou violent, et les personnages ou marques qui appartiennent à d'autres. Pour les comptes de personnes majeures, une scène intime entre adultes est seulement suggérée : porte fermée, sons discrets, puis la suite. Une idée refusée ne compte pas dans ton forfait : reformule-la avec des personnages adultes inventés ou un monde original.": "SagaStory refuses: real people, minors, sexually explicit, hateful or violent content, and characters or brands that belong to others. For adult accounts, an intimate scene between adults is only suggested: a closed door, discreet sounds, then the story goes on. A refused idea does not count towards your plan: rephrase it with invented adult characters or an original world."
 }

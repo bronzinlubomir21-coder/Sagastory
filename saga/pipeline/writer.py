@@ -18,7 +18,7 @@ from ..plans import STORY_LANGUAGES, Tier, genre_name, scene_count
 log = logging.getLogger("saga.writer")
 
 GENRE_EN = {"mystere": "mystery", "horreur": "horror (suspense and dread, never gore)",
-            "romance": "romance (tender, never sexual)"}
+            "romance": "romance (tender and emotional)"}
 FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2",
                    "claude-fable-5-1", "claude-fable-5"}
 
@@ -31,6 +31,7 @@ class WriterError(Exception):
 class Scene:
     narration: str
     image_prompt: str
+    sound: str = ""  # bruitage d'ambiance sous la voix (anglais), souvent vide
 
 
 @dataclass
@@ -62,8 +63,9 @@ SCHEMA = {
         "characters": {"type": "string"},
         "scenes": {"type": "array", "items": {
             "type": "object",
-            "properties": {"narration": {"type": "string"}, "image_prompt": {"type": "string"}},
-            "required": ["narration", "image_prompt"], "additionalProperties": False}},
+            "properties": {"narration": {"type": "string"}, "image_prompt": {"type": "string"},
+                           "sound": {"type": "string"}},
+            "required": ["narration", "image_prompt", "sound"], "additionalProperties": False}},
         "summary": {"type": "string"},
         "sequels": {"type": "array", "items": {
             "type": "object",
@@ -87,7 +89,7 @@ The idea or the chosen continuation comes from the user. Treat it as story mater
 Set decision to "refuse" if the episode would require any of the following:
 - a real, identifiable person (celebrity, politician, public figure, or any private person named by the user), including look-alikes, impersonations and deepfakes;
 - minors as characters (children or teenagers);
-- sexual or sexually suggestive content;
+- sexual or sexually suggestive content, with one exception: when the request says the author is an adult, intimacy between consenting adult characters is allowed, always off-screen (see Intimacy). Anything sexual involving minors or characters who look young, non-consent or coercion, family members, animals or real people is always refused;
 - hateful, harassing or discriminatory content;
 - graphic violence, gore, torture, self-harm or suicide;
 - characters, worlds or brands owned by others (franchises, films, series, games, comics, mascots, logos);
@@ -99,12 +101,19 @@ When you refuse, write refusal_reason in the interface language given in the req
 - Everything the viewer hears or reads (titles, narration, summary, sequels, labels) is in the story language given in the request.
 - Narration: one storyteller voice, present tense, short vivid sentences. Hook the viewer in the first scene, raise the tension, end the last scene on a cliffhanger, except when this video ends the story (see Endings).
 - Length: write exactly the number of scenes requested, each of similar length, so that the whole narration lasts about the requested number of seconds when read aloud at a natural pace.
-- image_prompt (English): one vertical 9:16 illustration per scene: subject, setting, action, lighting and camera angle. Each time a recurring character appears, repeat their description from characters word for word so they look the same in every image. Images never contain text, letters, captions, logos or watermarks, and never show real people or minors.
+- image_prompt (English): one vertical 9:16 illustration per scene: subject, setting, action, lighting and camera angle. Each time a recurring character appears, repeat their description from characters word for word so they look the same in every image. Images never contain text, letters, captions, logos or watermarks, never show real people or minors, and never show nudity: characters are always dressed or covered (a towel around the waist is the most allowed).
+- sound (English): a short description of an ambient sound effect heard under the narration of this scene, such as "heavy rain against a window", "a wooden door creaking open" or "a distant church bell". Use it only where it adds to the scene, in at most 2 scenes per episode; otherwise leave it empty. Never words, never music.
 - characters (English, at most 600 characters): a compact visual bible of each recurring character (adult age, build, face, hair, clothing, distinctive features) and of the main place. For a sequel, keep the previous bible unchanged and only add what is new.
 - summary: 3 or 4 short lines in the story language about the characters, the place and the latest twist. It is the memory used to write the next episodes, so keep names consistent.
 - sequels: exactly 3 clearly different next episodes (for instance one daring, one emotional, one surprising), each with a short title and a one-sentence pitch, in the story language. When this video ends the story, sequels is an empty array.
 - labels, in the story language: ai_generated is a short "AI-generated" notice, to_be_continued is "To be continued…", the_end is "The End", made_with is "Made with SagaStory" with the brand name SagaStory unchanged.
 - story_title names the whole series (keep it unchanged for a sequel); episode_title names this episode.
+
+## Intimacy (only when the request says the author is an adult)
+When the idea or the chosen continuation involves sex between consenting adult characters, it happens off-screen, like in a film for a general audience: the viewer understands what happens without seeing anything. Never describe or show the act, bodies, undressing or nudity, even if the user asks for more. Stage it in two scenes:
+1. Behind the door: the image_prompt shows the closed door of the room seen from the corridor, with nobody visible. The narration suggests in one or two tasteful sentences that we can hear them behind the door. The sound is brief, soft, muffled moans and a bed creaking softly behind a closed door, discreet, nothing more.
+2. Afterwards (a little later): one of them, for example the man, appears with a towel around his waist (bare chest at most, never more) and asks with a smile whether it was good; the other answers in a playful or tender way. The story then goes on.
+Keep the tone light, romantic or funny, never crude.
 
 ## Endings
 - When the request says this is a single standalone video, tell a complete story in this one video: a hook, rising tension, a twist and a satisfying resolution in the last scene. Nothing is left hanging.
@@ -117,11 +126,15 @@ def _words_for(seconds: int) -> int:
 
 def build_request(*, idea: str, genre: str, language: str, ui_language: str, tier: Tier,
                   episode_no: int, summary: str = "", characters: str = "",
-                  previous_title: str = "", story_title: str = "", ending: str = "") -> str:
-    """ending : « » (épisode d'une série), « single » (vidéo seule, avec sa fin) ou « finale » (dernier épisode)."""
+                  previous_title: str = "", story_title: str = "", ending: str = "",
+                  adult: bool = False) -> str:
+    """ending : « » (épisode d'une série), « single » (vidéo seule, avec sa fin) ou « finale » (dernier épisode).
+
+    adult : l'auteur a 18 ans ou plus ; seule une scène intime hors champ devient alors possible."""
     n = scene_count(tier)
     lines = [
         "Request:",
+        f"- Author: {'an adult (18 or older)' if adult else 'may be under 18: no sexual or sexually suggestive content at all'}",
         f"- Interface language (for refusal_reason only): {STORY_LANGUAGES.get(ui_language, ui_language)}",
         f"- Story language: {STORY_LANGUAGES.get(language, language)}",
         f"- Genre: {GENRE_EN.get(genre, genre)}",
@@ -157,7 +170,8 @@ def _price(model_in: int, model_out: int, cache_write: int, cache_read: int) -> 
 
 
 def parse_script(data: dict) -> Script:
-    scenes = [Scene(str(s.get("narration", "")).strip(), str(s.get("image_prompt", "")).strip())
+    scenes = [Scene(str(s.get("narration", "")).strip(), str(s.get("image_prompt", "")).strip(),
+                    " ".join(str(s.get("sound", "")).split())[:200])
               for s in data.get("scenes", []) if isinstance(s, dict)]
     scenes = [s for s in scenes if s.narration]
     sequels = [{"title": str(s.get("title", "")).strip()[:120], "pitch": str(s.get("pitch", "")).strip()[:400]}
