@@ -25,7 +25,7 @@ def parse_amount(choice: str, other: str) -> int | None:
     """Montant en centimes : le montant libre s'il est rempli, sinon le montant choisi."""
     text = (other or "").strip().replace("€", "").replace(" ", "").replace(",", ".")
     if text:
-        if not re.fullmatch(r"\d{1,4}(\.\d{1,2})?", text):
+        if not re.fullmatch(r"\d{1,6}(\.\d{1,2})?", text):
             return None
         cents = round(float(text) * 100)
     elif choice.isdigit() and int(choice) in CHOICES:
@@ -38,7 +38,7 @@ def parse_amount(choice: str, other: str) -> int | None:
 def _page(request: Request, db: Session, error: str | None = None, status_code: int = 200):
     return render(request, "app/donate.html", status_code=status_code, choices=CHOICES, error=error,
                   ready=billing.configured(db), payments_on=payments_open(),
-                  min_eur=billing.DONATION_MIN // 100, max_eur=billing.DONATION_MAX // 100)
+                  min_eur=billing.DONATION_MIN // 100)
 
 
 @router.get("")
@@ -53,7 +53,7 @@ def donate(request: Request, amount: str = Form(""), other: str = Form(""), db: 
         return _paused(request, "/app/soutenir")
     cents = parse_amount(amount, other)
     if cents is None:
-        return _page(request, db, "Choisis un montant entre 1 € et 500 €.", 400)
+        return _page(request, db, "Choisis un montant d'au moins 1 €.", 400)
     try:
         url = billing.checkout_donation(db, user, cents)
     except (billing.BillingError, StripeError) as exc:

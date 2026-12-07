@@ -502,15 +502,15 @@
  "Aide le projet à grandir": "Help the project grow",
  "SagaStory est un petit projet indépendant. Chaque vidéo coûte de l'IA : ton don nous aide à payer les serveurs, à améliorer les histoires et à garder une offre gratuite.": "SagaStory is a small independent project. Every video costs AI time: your donation helps us pay for servers, improve the stories and keep a free plan.",
  "Choisis un montant": "Choose an amount",
- "Ou un autre montant (de {a} € à {b} €)": "Or another amount (from €{a} to €{b})",
  "ex. 7,50": "e.g. 7.50",
  "Faire un don": "Donate",
  "Paiement unique par carte avec Stripe. Un don est volontaire et sans contrepartie : il ne change pas ton forfait et ne donne pas droit à une réduction d'impôt.": "One-time card payment with Stripe. A donation is voluntary and gives nothing in return: it does not change your plan and gives no tax deduction.",
  "Retour à mon espace": "Back to my space",
  "Tu aimes SagaStory ?": "Enjoying SagaStory?",
  "Soutiens le projet avec un don": "Support the project with a donation",
- "Choisis un montant entre 1 € et 500 €.": "Choose an amount between €1 and €500.",
  "Merci beaucoup pour ton don ! Un e-mail de remerciement est parti.": "Thank you so much for your donation! A thank-you email is on its way.",
  "Merci pour ton don": "Thank you for your donation",
- "Bonjour,\n\nMerci beaucoup pour ton don de {amount} ! Il nous aide à faire vivre et grandir SagaStory.\n\nTon reçu de paiement t'est envoyé par Stripe. Ce don est un soutien volontaire, sans contrepartie : il ne donne pas droit à une réduction d'impôt.": "Hello,\n\nThank you so much for your donation of {amount}! It helps us keep SagaStory alive and growing.\n\nStripe sends you your payment receipt. This donation is voluntary support with nothing in return: it gives no tax deduction."
+ "Bonjour,\n\nMerci beaucoup pour ton don de {amount} ! Il nous aide à faire vivre et grandir SagaStory.\n\nTon reçu de paiement t'est envoyé par Stripe. Ce don est un soutien volontaire, sans contrepartie : il ne donne pas droit à une réduction d'impôt.": "Hello,\n\nThank you so much for your donation of {amount}! It helps us keep SagaStory alive and growing.\n\nStripe sends you your payment receipt. This donation is voluntary support with nothing in return: it gives no tax deduction.",
+ "Choisis un montant d'au moins 1 €.": "Choose an amount of at least €1.",
+ "Ou le montant de ton choix (à partir de {a} €)": "Or any amount you like (from €{a})"
 }

@@ -20,7 +20,7 @@
         <label class="donate-chip"><input type="radio" name="amount" value="{{ n }}"{% if n == 5 %} checked{% endif %}><span>{{ eur(n * 100) }}</span></label>
       {% endfor %}
     </fieldset>
-    <label>{{ _("Ou un autre montant (de {a} € à {b} €)", a=min_eur, b=max_eur) }}
+    <label>{{ _("Ou le montant de ton choix (à partir de {a} €)", a=min_eur) }}
       <input type="text" name="other" inputmode="decimal" placeholder="{{ _('ex. 7,50') }}" maxlength="8" autocomplete="off"></label>
     {% if error %}<p class="field-error" role="alert">{{ _(error) }}</p>{% endif %}
     <button class="btn btn-lg btn-block" type="submit">{{ icon("heart") }} {{ _("Faire un don") }}</button>

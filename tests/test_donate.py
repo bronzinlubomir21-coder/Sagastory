@@ -18,7 +18,9 @@ def test_parse_amount():
     assert parse_amount("", " 12 € ") == 1200
     assert parse_amount("4", "") is None          # pas dans la liste proposée
     assert parse_amount("5", "0,50") is None       # moins de 1 €
-    assert parse_amount("5", "501") is None        # plus de 500 €
+    assert parse_amount("5", "501") == 50100       # pas de plafond
+    assert parse_amount("", "25000") == 2500000
+    assert parse_amount("", "1000000") is None     # au-delà de la limite de Stripe
     assert parse_amount("5", "abc") is None
 
 

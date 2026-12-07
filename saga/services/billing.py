@@ -301,7 +301,9 @@ def checkout_pack(db: Session, user: User, pack: str) -> str:
     return session.url
 
 
-DONATION_MIN, DONATION_MAX = 100, 50000  # de 1 € à 500 €
+# Pas de plafond choisi par SagaStory : seulement le minimum de 1 € et la limite technique de Stripe
+# pour un paiement en euros (999 999,99 €).
+DONATION_MIN, DONATION_MAX = 100, 99_999_999
 DONATION_NAMES = {"fr": "Don pour soutenir SagaStory", "en": "Donation to support SagaStory"}
 
 
