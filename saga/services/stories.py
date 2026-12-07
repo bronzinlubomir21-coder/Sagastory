@@ -28,6 +28,11 @@ def work_dir(ep_id: int) -> Path:
     return Path(get_settings().data_dir).resolve() / "work" / str(ep_id)
 
 
+def finished(story: Story) -> bool:
+    """Histoire terminée : vidéo seule, ou épisode final fabriqué. Plus de suite possible."""
+    return bool(story.single) or any(e.final and e.status == "done" for e in story.episodes)
+
+
 def sequels(ep: Episode) -> list[dict]:
     if not ep.sequels_json:
         return []
@@ -44,14 +49,14 @@ def _ai_video_for(db: Session, user: User) -> bool:
 
 
 def create_episode(db: Session, user: User, story: Story, prompt: str,
-                   reservation: account.Reservation) -> Episode:
+                   reservation: account.Reservation, final: bool = False) -> Episode:
     number = 1 + max((e.number for e in story.episodes), default=0)
     ep = Episode(story=story, user_id=user.id, number=number, prompt=prompt.strip(),
                  tier=reservation.tier, watermark=reservation.watermark,
                  quota_source=reservation.source,
                  pack_id=reservation.pack.id if reservation.pack else None,
                  counted=reservation.source != "admin", status="queued", progress=0,
-                 ai_video=_ai_video_for(db, user))
+                 ai_video=_ai_video_for(db, user), final=final)
     db.add(ep)
     story.updated_at = utcnow()
     db.flush()
@@ -61,8 +66,8 @@ def create_episode(db: Session, user: User, story: Story, prompt: str,
     return ep
 
 
-def new_story(db: Session, user: User, genre: str, language: str, voice: str) -> Story:
-    story = Story(user_id=user.id, genre=genre, language=language, voice=voice)
+def new_story(db: Session, user: User, genre: str, language: str, voice: str, single: bool = False) -> Story:
+    story = Story(user_id=user.id, genre=genre, language=language, voice=voice, single=single)
     db.add(story)
     db.flush()
     return story

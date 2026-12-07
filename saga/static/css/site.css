@@ -546,3 +546,18 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .voice-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; }
 .voice-pick label { flex: 1 1 16rem; }
 .voice-pick .voice-play { white-space: nowrap; margin-bottom: .15rem; }
+
+/* Format de l'histoire : série ou vidéo seule */
+.formats { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .7rem .8rem .8rem; margin: 0; display: grid; gap: .55rem; }
+.formats legend { font-weight: 600; padding: 0 .3rem; font-size: .95rem; }
+.format { display: flex; flex-direction: row; gap: .7rem; align-items: flex-start; font-weight: 400; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.format:has(input:checked) { border-color: rgba(245, 180, 58, .6); background: rgba(245, 180, 58, .06); }
+.format input { accent-color: var(--accent); margin-top: .2rem; }
+.format span { display: flex; flex-direction: column; gap: .15rem; }
+.format small { color: var(--muted); font-size: .88rem; line-height: 1.4; }
+/* Suites : « En faire la fin », « Écrire la fin », carton de fin */
+.sequel-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sequel-end { border-style: dashed; }
+.sequel-end label { margin: .2rem 0 .7rem; }
+.the-end { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.2rem; margin-top: 1.2rem; }
+.the-end h2 { margin-top: 0; }

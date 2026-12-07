@@ -5,7 +5,7 @@
 <section class="wrap narrow pad">
   <p class="eyebrow"><a href="/app">{{ _("Mes histoires") }}</a> · {{ genre_name(story.genre) }}</p>
   <h1>{{ story.title or _("Nouvelle histoire") }}</h1>
-  <p class="muted">{{ _("Épisode {n}", n=ep.number) }}{% if ep.title %} · {{ ep.title }}{% endif %}</p>
+  <p class="muted">{% if story.single %}{{ _("Vidéo seule") }}{% else %}{{ _("Épisode {n}", n=ep.number) }}{% if ep.final %} · {{ _("épisode final") }}{% endif %}{% if ep.title %} · {{ ep.title }}{% endif %}{% endif %}</p>
 
   {% if ep.in_progress %}
     <div class="making" data-poll="/app/episode/{{ ep.id }}/etat">
@@ -38,17 +38,34 @@
       {% if ep.expires_at %}<p class="notice notice-warn small">{{ _("Cette vidéo sera effacée le {date}. Télécharge-la avant.", date=date(ep.expires_at)) }}</p>{% endif %}
     </div>
 
-    {% if can_continue and sequels %}
+    {% if ep.status == 'done' and (ep.final or story.single) %}
+      <div class="the-end">
+        <h2>{{ _("Fin de l'histoire") }}</h2>
+        <p class="muted">{{ _("Cette histoire est terminée. Tu peux en commencer une nouvelle quand tu veux.") }}</p>
+        <a class="btn btn-sm" href="/app/nouvelle">{{ _("Nouvelle histoire") }}</a>
+      </div>
+    {% elif can_continue %}
       <h2>{{ _("Choisis la suite") }}</h2>
-      <p class="muted">{{ _("Chaque suite est un nouvel épisode et compte pour 1 vidéo.") }}</p>
+      <p class="muted">{{ _("Chaque suite est un nouvel épisode et compte pour 1 vidéo. Tu peux aussi faire de n'importe quelle proposition la fin de l'histoire.") }}</p>
       <div class="sequels">
         {% for s in sequels %}
           <form method="post" action="/app/episode/{{ ep.id }}/suite" class="sequel">
             {{ m.csrf_field() }}<input type="hidden" name="choice" value="{{ loop.index0 }}">
             <h3>{{ s.title }}</h3><p>{{ s.pitch }}</p>
-            <button class="btn btn-sm" type="submit">{{ _("Fabriquer cette suite") }}</button>
+            <div class="sequel-actions">
+              <button class="btn btn-sm" type="submit">{{ _("Fabriquer cette suite") }}</button>
+              <button class="btn btn-sm btn-ghost" type="submit" name="end" value="1">{{ _("En faire la fin") }}</button>
+            </div>
           </form>
         {% endfor %}
+        <form method="post" action="/app/episode/{{ ep.id }}/suite" class="sequel sequel-end">
+          {{ m.csrf_field() }}<input type="hidden" name="choice" value="-1"><input type="hidden" name="end" value="1">
+          <h3>{{ _("Écrire la fin") }}</h3>
+          <p>{{ _("Le prochain épisode termine l'histoire : l'intrigue se dénoue et les personnages trouvent leur fin.") }}</p>
+          <label class="small">{{ _("Une envie pour la fin ? (facultatif)") }}
+            <input type="text" name="wish" maxlength="300" placeholder="{{ _('Par exemple : une fin heureuse') }}"></label>
+          <button class="btn btn-sm" type="submit">{{ _("Fabriquer la fin") }}</button>
+        </form>
       </div>
     {% endif %}
   {% endif %}
@@ -56,7 +73,7 @@
   {% if story.episodes|length > 1 %}
     <h2 class="pad-top">{{ _("Tous les épisodes") }}</h2>
     <ul class="ep-list">
-      {% for e in story.episodes %}<li>{% if e.id == ep.id %}<strong>#{{ e.number }} {{ e.title }}</strong>{% else %}<a href="/app/episode/{{ e.id }}">#{{ e.number }} {{ e.title or _("Épisode {n}", n=e.number) }}</a>{% endif %}</li>{% endfor %}
+      {% for e in story.episodes %}<li>{% if e.id == ep.id %}<strong>#{{ e.number }} {{ e.title }}</strong>{% else %}<a href="/app/episode/{{ e.id }}">#{{ e.number }} {{ e.title or _("Épisode {n}", n=e.number) }}</a>{% endif %}{% if e.final %} <span class="badge">{{ _("Fin") }}</span>{% endif %}</li>{% endfor %}
     </ul>
   {% endif %}
 

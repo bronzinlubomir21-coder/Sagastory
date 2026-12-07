@@ -30,7 +30,7 @@
     <article class="story">
       <header class="story-head">
         <h2>{{ story.title or _("Histoire sans titre") }}</h2>
-        <p class="muted small">{{ genre_name(story.genre) }} · {{ story.language|upper }} · {{ _("{n} épisode(s)", n=story.episodes|length) }}</p>
+        <p class="muted small">{{ genre_name(story.genre) }} · {{ story.language|upper }} · {% if story.single %}{{ _("Vidéo seule") }}{% else %}{{ _("{n} épisode(s)", n=story.episodes|length) }}{% if story.episodes|selectattr('final')|selectattr('status', 'equalto', 'done')|list %} · {{ _("terminée") }}{% endif %}{% endif %}</p>
       </header>
       {% if story.summary %}<p class="summary">{{ story.summary }}</p>{% endif %}
       <ul class="episodes">

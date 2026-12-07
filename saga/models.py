@@ -131,6 +131,8 @@ class Story(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     # Description visuelle des personnages, pour garder les mêmes visages
     visual_bible: Mapped[str] = mapped_column(Text, default="")
+    # Vidéo seule : une histoire complète, avec sa fin, en une seule vidéo (pas de suites)
+    single: Mapped[bool | None] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -171,6 +173,7 @@ class Episode(Base):
     tier: Mapped[str] = mapped_column(String(12), default="standard")  # standard | hd | premium
     watermark: Mapped[bool] = mapped_column(Boolean, default=True)
     ai_video: Mapped[bool | None] = mapped_column(Boolean, default=False)  # plans filmés par l'IA
+    final: Mapped[bool | None] = mapped_column(Boolean, default=False)  # cet épisode termine l'histoire
     quota_source: Mapped[str] = mapped_column(String(8), default="plan")  # plan | pack | admin
     pack_id: Mapped[int | None] = mapped_column(ForeignKey("pack_purchases.id", ondelete="SET NULL"))
     counted: Mapped[bool] = mapped_column(Boolean, default=True)

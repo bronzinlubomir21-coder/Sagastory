@@ -21,6 +21,12 @@
       <input type="hidden" name="genre" value="{{ genres[0] }}">
       <p class="muted">{{ _("Genre : {genre}", genre=genre_name(genres[0])) }}</p>
     {% endif %}
+    <fieldset class="formats"><legend>{{ _("Format") }}</legend>
+      <label class="format"><input type="radio" name="kind" value="series"{% if kind != 'single' %} checked{% endif %}>
+        <span><strong>{{ _("Une série") }}</strong><small>{{ _("Plusieurs épisodes : à la fin de chaque vidéo, tu choisis la suite, ou la fin.") }}</small></span></label>
+      <label class="format"><input type="radio" name="kind" value="single"{% if kind == 'single' %} checked{% endif %}>
+        <span><strong>{{ _("Une vidéo seule") }}</strong><small>{{ _("Une histoire complète, avec sa fin, en une seule vidéo.") }}</small></span></label>
+    </fieldset>
     <label>{{ _("Langue de l'histoire") }}
       <select name="language">
         {% for code, name in languages.items() %}<option value="{{ code }}"{% if code == language %} selected{% endif %}>{{ name }}</option>{% endfor %}
@@ -29,7 +35,7 @@
       {{ m.voice_select(voices, voice_info, default_voice, voice) }}
     {% endif %}
     <p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=('720p' if tier.key == 'standard' else ('1080p premium' if tier.key == 'premium' else '1080p'))) }}</p>
-    <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full %} disabled{% endif %}>{{ _("Fabriquer l'épisode 1") }}</button>
+    <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full %} disabled{% endif %}>{{ _("Fabriquer la vidéo") }}</button>
   </form>
 </section>
 {% endblock %}

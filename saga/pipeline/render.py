@@ -299,10 +299,18 @@ def build_ass(*, scenes: list[RenderScene], timing: Timing, tier: Tier, genre: s
     first_end = starts[1] if len(starts) > 1 else total
     head = ass_escape(story_title)
     sub = ass_escape(episode_title)
-    line2 = f"#{episode_no} · {sub}" if sub else f"#{episode_no}"
-    title_text = (f"{{\\fad(250,350)}}{head}\\N{{\\fs{round(title * 0.6)}\\c{accent}&}}{line2}"
-                  if head else f"{{\\fad(250,350)\\c{accent}&}}{line2}")
-    ev(2, 0.2, min(TITLE_END, first_end), "Title", title_text)
+    if episode_no > 0:
+        line2 = f"#{episode_no} · {sub}" if sub else f"#{episode_no}"
+    else:
+        line2 = sub  # vidéo seule : pas de numéro d'épisode
+    if head and line2:
+        title_text = f"{{\\fad(250,350)}}{head}\\N{{\\fs{round(title * 0.6)}\\c{accent}&}}{line2}"
+    elif head:
+        title_text = f"{{\\fad(250,350)}}{head}"
+    else:
+        title_text = f"{{\\fad(250,350)\\c{accent}&}}{line2}"
+    if head or line2:
+        ev(2, 0.2, min(TITLE_END, first_end), "Title", title_text)
 
     for i, sc in enumerate(scenes):
         chunks = caption_chunks(sc.text, language)

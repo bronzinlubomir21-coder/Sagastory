@@ -10,6 +10,7 @@
   <label>Idée<textarea name="idea" rows="3" maxlength="500" required></textarea></label>
   <div class="row">
     <label>Genre<select name="genre">{% for g in genres %}<option value="{{ g }}">{{ genre_name(g) }}</option>{% endfor %}</select></label>
+    <label>Format<select name="kind"><option value="series">Série (suites, puis la fin)</option><option value="single">Vidéo seule (histoire complète avec sa fin)</option></select></label>
     <label>Langue<select name="language">{% for code, name in languages.items() %}<option value="{{ code }}"{% if code == 'fr' %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     {{ m.voice_select(voices, voice_info, default_voice, "", "Selon le genre") }}
     <label>Qualité<select name="tier">{% for key, t in tiers.items() %}<option value="{{ key }}"{% if key == ('standard' if ai_ready else 'premium') %} selected{% endif %}>{{ key }} · {{ t.width }}×{{ t.height }} · {{ t.max_seconds }} s{% if ai_ready %} · vidéo IA ≈ {{ '%.2f'|format(ai_cost[key]) }} $ ({{ ai_scenes[key] }} plans){% endif %}</option>{% endfor %}</select></label>

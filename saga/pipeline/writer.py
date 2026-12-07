@@ -1,4 +1,4 @@
-"""Écriture du script d'un épisode par Claude, avec la modération et les 3 suites.
+"""Écriture du script d'un épisode par Claude, avec la modération et les 3 suites (ou la fin).
 
 Un seul appel fait tout : vérifier l'idée, écrire les scènes, mettre à jour le
 mini-résumé et proposer 3 suites. Sans clé Anthropic, un script de démonstration
@@ -71,8 +71,8 @@ SCHEMA = {
             "required": ["title", "pitch"], "additionalProperties": False}},
         "labels": {"type": "object", "properties": {
             "ai_generated": {"type": "string"}, "to_be_continued": {"type": "string"},
-            "made_with": {"type": "string"}},
-            "required": ["ai_generated", "to_be_continued", "made_with"], "additionalProperties": False},
+            "the_end": {"type": "string"}, "made_with": {"type": "string"}},
+            "required": ["ai_generated", "to_be_continued", "the_end", "made_with"], "additionalProperties": False},
     },
     "required": ["decision", "refusal_reason", "story_title", "episode_title", "characters", "scenes",
                  "summary", "sequels", "labels"],
@@ -97,14 +97,18 @@ When you refuse, write refusal_reason in the interface language given in the req
 
 ## Writing an accepted episode
 - Everything the viewer hears or reads (titles, narration, summary, sequels, labels) is in the story language given in the request.
-- Narration: one storyteller voice, present tense, short vivid sentences. Hook the viewer in the first scene, raise the tension, end the last scene on a cliffhanger.
+- Narration: one storyteller voice, present tense, short vivid sentences. Hook the viewer in the first scene, raise the tension, end the last scene on a cliffhanger, except when this video ends the story (see Endings).
 - Length: write exactly the number of scenes requested, each of similar length, so that the whole narration lasts about the requested number of seconds when read aloud at a natural pace.
 - image_prompt (English): one vertical 9:16 illustration per scene: subject, setting, action, lighting and camera angle. Each time a recurring character appears, repeat their description from characters word for word so they look the same in every image. Images never contain text, letters, captions, logos or watermarks, and never show real people or minors.
 - characters (English, at most 600 characters): a compact visual bible of each recurring character (adult age, build, face, hair, clothing, distinctive features) and of the main place. For a sequel, keep the previous bible unchanged and only add what is new.
 - summary: 3 or 4 short lines in the story language about the characters, the place and the latest twist. It is the memory used to write the next episodes, so keep names consistent.
-- sequels: exactly 3 clearly different next episodes (for instance one daring, one emotional, one surprising), each with a short title and a one-sentence pitch, in the story language.
-- labels, in the story language: ai_generated is a short "AI-generated" notice, to_be_continued is "To be continued…", made_with is "Made with SagaStory" with the brand name SagaStory unchanged.
-- story_title names the whole series (keep it unchanged for a sequel); episode_title names this episode."""
+- sequels: exactly 3 clearly different next episodes (for instance one daring, one emotional, one surprising), each with a short title and a one-sentence pitch, in the story language. When this video ends the story, sequels is an empty array.
+- labels, in the story language: ai_generated is a short "AI-generated" notice, to_be_continued is "To be continued…", the_end is "The End", made_with is "Made with SagaStory" with the brand name SagaStory unchanged.
+- story_title names the whole series (keep it unchanged for a sequel); episode_title names this episode.
+
+## Endings
+- When the request says this is a single standalone video, tell a complete story in this one video: a hook, rising tension, a twist and a satisfying resolution in the last scene. Nothing is left hanging.
+- When the request says this is the final episode, conclude the series: resolve the main conflict or mystery and the open threads of the story so far, and give the main characters a fitting ending, following the author's wish for the ending when one is given. The last scene closes the story."""
 
 
 def _words_for(seconds: int) -> int:
@@ -113,7 +117,8 @@ def _words_for(seconds: int) -> int:
 
 def build_request(*, idea: str, genre: str, language: str, ui_language: str, tier: Tier,
                   episode_no: int, summary: str = "", characters: str = "",
-                  previous_title: str = "", story_title: str = "") -> str:
+                  previous_title: str = "", story_title: str = "", ending: str = "") -> str:
+    """ending : « » (épisode d'une série), « single » (vidéo seule, avec sa fin) ou « finale » (dernier épisode)."""
     n = scene_count(tier)
     lines = [
         "Request:",
@@ -123,17 +128,25 @@ def build_request(*, idea: str, genre: str, language: str, ui_language: str, tie
         f"- Scenes: exactly {n}",
         f"- Narration length: about {tier.max_seconds - 2} seconds, about {_words_for(tier.max_seconds - 2)} words in total",
     ]
-    if episode_no <= 1:
+    if ending == "single":
+        lines.append("- A single standalone video, not a series: tell the complete story, with its ending, in this video.")
+        lines.append(f"- Idea from the user: <idea>{idea}</idea>")
+    elif episode_no <= 1:
         lines.append("- Episode 1 of a new series.")
         lines.append(f"- Idea from the user: <idea>{idea}</idea>")
     else:
+        final = ending == "finale"
         lines += [
-            f"- Episode {episode_no} of the series \"{story_title}\".",
+            f"- {'Final episode' if final else 'Episode'} {episode_no} of the series \"{story_title}\"."
+            + (" This episode ends the story." if final else ""),
             f"- Story so far: <summary>{summary}</summary>",
             f"- Characters: <characters>{characters}</characters>",
             f"- Previous episode: {previous_title}",
-            f"- Continuation chosen by the author: <continuation>{idea}</continuation>",
         ]
+        if not final:
+            lines.append(f"- Continuation chosen by the author: <continuation>{idea}</continuation>")
+        elif idea.strip():
+            lines.append(f"- Author's wish for the ending: <continuation>{idea}</continuation>")
     return "\n".join(lines)
 
 
@@ -157,7 +170,8 @@ def parse_script(data: dict) -> Script:
         episode_title=str(data.get("episode_title", "")).strip()[:150],
         characters=str(data.get("characters", "")).strip()[:1200],
         scenes=scenes, summary=str(data.get("summary", "")).strip()[:1200], sequels=sequels,
-        labels={k: str(labels.get(k, "")).strip()[:60] for k in ("ai_generated", "to_be_continued", "made_with")},
+        labels={k: str(labels.get(k, "")).strip()[:60]
+                for k in ("ai_generated", "to_be_continued", "the_end", "made_with")},
     )
 
 
@@ -217,8 +231,9 @@ _DEMO = {
         "lines": ["Tout commence par une nuit étrange.", "Personne ne remarque le premier indice.",
                   "Puis une porte s'ouvre toute seule.", "Une voix murmure un nom oublié.",
                   "La ville retient son souffle.", "Et soudain, tout bascule."],
-        "labels": {"ai_generated": "Généré par IA", "to_be_continued": "À suivre…",
+        "labels": {"ai_generated": "Généré par IA", "to_be_continued": "À suivre…", "the_end": "Fin",
                    "made_with": "Fait avec SagaStory"},
+        "ending": "Et enfin, tout s'éclaire.",
         "sequels": [("La porte secrète", "Le héros suit la voix jusqu'à une porte cachée."),
                     ("Le traître", "Un allié révèle qu'il savait tout depuis le début."),
                     ("La fuite", "Il faut quitter la ville avant le lever du jour.")],
@@ -228,8 +243,9 @@ _DEMO = {
         "lines": ["It all begins on a strange night.", "Nobody notices the first clue.",
                   "Then a door opens by itself.", "A voice whispers a forgotten name.",
                   "The whole city holds its breath.", "And suddenly, everything changes."],
-        "labels": {"ai_generated": "AI-generated", "to_be_continued": "To be continued…",
+        "labels": {"ai_generated": "AI-generated", "to_be_continued": "To be continued…", "the_end": "The End",
                    "made_with": "Made with SagaStory"},
+        "ending": "And at last, everything becomes clear.",
         "sequels": [("The secret door", "The hero follows the voice to a hidden door."),
                     ("The traitor", "An ally reveals they knew everything all along."),
                     ("The escape", "They must leave the city before dawn.")],
@@ -238,13 +254,16 @@ _DEMO = {
 }
 
 
-def write_demo(*, idea: str, language: str, tier: Tier, episode_no: int, genre: str) -> Script:
+def write_demo(*, idea: str, language: str, tier: Tier, episode_no: int, genre: str,
+               final: bool = False) -> Script:
     pack = _DEMO.get(language, _DEMO["en"])
     n = scene_count(tier)
     scenes = []
     for i in range(n):
         line = pack["lines"][i % len(pack["lines"])]
-        if i == 0:
+        if final and i == n - 1:
+            line = pack["ending"]
+        if i == 0 and idea.strip():
             line = f"{idea.strip().rstrip('.')}. {line}"
         scenes.append(Scene(line, f"{genre} scene {i + 1}: {idea}"))
     title = idea.strip()[:60] or "SagaStory"
@@ -252,6 +271,7 @@ def write_demo(*, idea: str, language: str, tier: Tier, episode_no: int, genre: 
         decision="accept", story_title=title,
         episode_title=f"{genre_name(genre, language if language in ('fr', 'en') else 'en')} · {episode_no}",
         characters="Demo hero, adult, long dark coat.", scenes=scenes, summary=pack["summary"],
-        sequels=[{"title": t, "pitch": p} for t, p in pack["sequels"]], labels=dict(pack["labels"]),
+        sequels=[] if final else [{"title": t, "pitch": p} for t, p in pack["sequels"]],
+        labels=dict(pack["labels"]),
         model="demo",
     )

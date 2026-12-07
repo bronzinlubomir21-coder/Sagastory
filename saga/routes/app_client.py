@@ -82,8 +82,9 @@ def can_start(db: Session, user: User) -> str | None:
     return None
 
 
-def launch(db: Session, user: User, story: Story, prompt: str, reservation: account.Reservation) -> Episode:
-    ep = stories.create_episode(db, user, story, prompt, reservation)
+def launch(db: Session, user: User, story: Story, prompt: str, reservation: account.Reservation,
+           final: bool = False) -> Episode:
+    ep = stories.create_episode(db, user, story, prompt, reservation, final=final)
     db.commit()
     enqueue_episode(ep.id, priority=account.effective_plan(user).priority)
     return ep
@@ -145,7 +146,8 @@ def _new_form(request: Request, db: Session, user: User, error: str | None = Non
                   default_voice=DEFAULT_VOICE,
                   voice_choice=plan.voice_choice, tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
                   idea=values.get("idea", ""), genre=values.get("genre", ""),
-                  language=values.get("language", user.lang), voice=values.get("voice", ""))
+                  language=values.get("language", user.lang), voice=values.get("voice", ""),
+                  kind=values.get("kind", "series"))
 
 
 def can_start_preview(db: Session, user: User) -> str | None:
@@ -163,9 +165,12 @@ def new_story_form(request: Request, db: Session = Depends(get_db), user: User =
 
 @router.post("/nouvelle")
 def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), language: str = Form(""),
-              voice: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
+              voice: str = Form(""), kind: str = Form("series"), db: Session = Depends(get_db),
+              user: User = Depends(require_user)):
     idea = " ".join(idea.split())
-    values = {"idea": idea, "genre": genre, "language": language, "voice": voice}
+    single = kind == "single"  # vidéo seule : une histoire complète, avec sa fin
+    values = {"idea": idea, "genre": genre, "language": language, "voice": voice,
+              "kind": "single" if single else "series"}
     plan = account.effective_plan(user)
     genres = enabled_genres(db)
     if genre not in genres:
@@ -187,8 +192,8 @@ def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), lan
     if reservation is None:
         return _new_form(request, db, user, "Tu as utilisé toutes tes vidéos de ce mois-ci. Prends un pack "
                                             "ou un forfait plus grand dans « Abonnement ».", 402, **values)
-    story = stories.new_story(db, user, genre, language, voice or DEFAULT_VOICE.get(genre, "onyx"))
-    ep = launch(db, user, story, idea, reservation)
+    story = stories.new_story(db, user, genre, language, voice or DEFAULT_VOICE.get(genre, "onyx"), single=single)
+    ep = launch(db, user, story, idea, reservation, final=single)
     return redirect(f"/app/episode/{ep.id}")
 
 
@@ -202,7 +207,8 @@ def episode_page(request: Request, episode_id: int, db: Session = Depends(get_db
     latest_done = max((e.number for e in story.episodes if e.status == "done"), default=0)
     busy = any(e.in_progress for e in story.episodes)
     return render(request, "app/episode.html", ep=ep, story=story, sequels=stories.sequels(ep),
-                  can_continue=ep.status == "done" and ep.number == latest_done and not busy,
+                  can_continue=(ep.status == "done" and ep.number == latest_done and not busy
+                                and not stories.finished(story)),
                   q=quota_view(db, user), label=STATUS_LABELS.get(_stage(ep), ""))
 
 
@@ -221,13 +227,17 @@ def episode_state(request: Request, episode_id: int, db: Session = Depends(get_d
 
 
 @router.post("/episode/{episode_id}/suite")
-def continue_story(request: Request, episode_id: int, choice: int = Form(-1), db: Session = Depends(get_db),
-                   user: User = Depends(require_user)):
+def continue_story(request: Request, episode_id: int, choice: int = Form(-1), end: str | None = Form(None),
+                   wish: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
+    """Fabrique la suite choisie. Avec « end » : l'épisode final, qui termine l'histoire
+    (dans la direction de la suite choisie, ou selon l'envie écrite par l'auteur)."""
     ep = own_episode(db, user, episode_id)
     options = stories.sequels(ep)
     story = ep.story
+    final = bool(end)
     latest_done = max((e.number for e in story.episodes if e.status == "done"), default=0)
-    if ep.status != "done" or ep.number != latest_done or not 0 <= choice < len(options):
+    valid = 0 <= choice < len(options) or (final and choice == -1)
+    if ep.status != "done" or ep.number != latest_done or not valid or stories.finished(story):
         return redirect(f"/app/episode/{ep.id}")
     if any(e.in_progress for e in story.episodes):
         return redirect(f"/app/episode/{ep.id}")
@@ -242,8 +252,12 @@ def continue_story(request: Request, episode_id: int, choice: int = Form(-1), db
         return render(request, "app/notice.html", status_code=402, title="Plus de vidéos ce mois-ci",
                       text="Une suite compte pour 1 vidéo. Prends un pack ou un forfait plus grand.",
                       back="/app/abonnement")
-    chosen = options[choice]
-    new = launch(db, user, story, f"{chosen['title']} — {chosen['pitch']}", reservation)
+    if choice >= 0:
+        chosen = options[choice]
+        prompt = f"{chosen['title']} — {chosen['pitch']}"
+    else:
+        prompt = " ".join(wish.split())[:300]  # envie pour la fin (facultative)
+    new = launch(db, user, story, prompt, reservation, final=final)
     return redirect(f"/app/episode/{new.id}")
 
 
@@ -256,13 +270,13 @@ def retry(request: Request, episode_id: int, db: Session = Depends(get_db), user
     if reason:
         return render(request, "app/notice.html", status_code=400, title="Pas tout de suite", text=reason,
                       back=f"/app/episode/{ep.id}")
-    story, prompt = ep.story, ep.prompt
+    story, prompt, final = ep.story, ep.prompt, bool(ep.final)
     stories.delete_episode(db, ep, keep_story=True)
     db.commit()
     reservation = account.reserve(db, user)
     if reservation is None:
         return redirect("/app/abonnement")
-    new = launch(db, user, story, prompt, reservation)
+    new = launch(db, user, story, prompt, reservation, final=final)
     return redirect(f"/app/episode/{new.id}")
 
 

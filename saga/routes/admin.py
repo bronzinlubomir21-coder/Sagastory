@@ -488,14 +488,15 @@ def videos_page(request: Request, db: Session = Depends(get_db), admin: User = D
 @router.post("/videos")
 def videos_create(request: Request, idea: str = Form(""), genre: str = Form("mystere"), language: str = Form("fr"),
                   voice: str = Form(""), tier: str = Form("premium"), ai_video: str | None = Form(None),
-                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+                  kind: str = Form("series"), db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     idea = " ".join(idea.split())
     if not 5 <= len(idea) <= 500 or genre not in GENRES or language not in STORY_LANGUAGES or tier not in TIERS:
         return redirect("/admin/videos", "error")
     voice = voice if voice in VOICES else DEFAULT_VOICE.get(genre, "onyx")
     reservation = account.reserve(db, admin, admin_tier=tier)
-    story = stories.new_story(db, admin, genre, language, voice)
-    ep = stories.create_episode(db, admin, story, idea, reservation)
+    single = kind == "single"
+    story = stories.new_story(db, admin, genre, language, voice, single=single)
+    ep = stories.create_episode(db, admin, story, idea, reservation, final=single)
     ep.ai_video = bool(ai_video) and aivideo.available(db)
     db.commit()
     enqueue_episode(ep.id, priority=True)
