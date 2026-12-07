@@ -16,6 +16,9 @@ TONE = {
 }
 
 
+GENRE_WORD = {"mystere": "mystery", "horreur": "horror", "romance": "romance"}
+
+
 class VoiceError(Exception):
     """Échec de la voix. retryable : panne passagère qui mérite un second essai."""
 
@@ -24,7 +27,11 @@ class VoiceError(Exception):
         self.retryable = retryable
 
 
-def instructions(genre: str, tier: Tier) -> str:
+def instructions(genre: str, tier: Tier, character: str = "") -> str:
+    if character:  # une réplique de personnage, jouée comme dans une fiction audio
+        return (f"Voice one character's line in a short {GENRE_WORD.get(genre, 'mystery')} story told in audio: "
+                f"{character}. Act it naturally, with the emotion of the moment, like an actor in an audio drama. "
+                "Pronounce the text exactly as written, in its own language.")
     base = f"Narrate a short vertical video story as {TONE.get(genre, TONE['mystere'])}."
     if tier.voice_style == "expressive":
         base += " Be highly expressive: vary rhythm and intensity, whisper the secrets, give the cliffhanger real weight."
@@ -42,12 +49,13 @@ def demo_voice(text: str, out: Path) -> float:
     return 0.0
 
 
-def openai_voice(text: str, voice: str, genre: str, tier: Tier, out: Path, api_key: str) -> float:
+def openai_voice(text: str, voice: str, genre: str, tier: Tier, out: Path, api_key: str,
+                 character: str = "") -> float:
     premium = tier.voice_style == "expressive"
     model = cfg.get("voice_model_premium" if premium else "voice_model_standard")
     payload = {"model": model, "voice": voice, "input": text[:4000], "response_format": "mp3"}
     if "gpt-4o" in model or "tts-2" in model:
-        payload["instructions"] = instructions(genre, tier)
+        payload["instructions"] = instructions(genre, tier, character)
     try:
         r = httpx.post("https://api.openai.com/v1/audio/speech", json=payload, timeout=120,
                        headers={"Authorization": f"Bearer {api_key}"})
@@ -62,10 +70,38 @@ def openai_voice(text: str, voice: str, genre: str, tier: Tier, out: Path, api_k
     return len(text) / 1000 * cfg.get_float("price_voice_per_1k_chars")
 
 
-def generate(provider: str, *, text: str, voice: str, genre: str, tier: Tier, out: Path) -> float:
+def generate(provider: str, *, text: str, voice: str, genre: str, tier: Tier, out: Path,
+             character: str = "") -> float:
+    """character : quelques mots sur le personnage qui parle ; vide pour le narrateur."""
     if provider == "demo":
         return demo_voice(text, out)
     key = cfg.get("openai_api_key")
     if not key:
         raise VoiceError("Clé OpenAI manquante : ajoute-la dans Réglages.")
-    return openai_voice(text, voice, genre, tier, out, key)
+    return openai_voice(text, voice, genre, tier, out, key, character)
+
+
+def _ffmpeg(args: list[str]) -> None:
+    proc = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise VoiceError(f"Traitement de la voix impossible : {proc.stderr[-300:]}")
+
+
+def shift_pitch(src: Path, out: Path, semitones: float) -> None:
+    """Même voix, un peu plus aiguë (+) ou plus grave (-), au même débit."""
+    rate = 2 ** (semitones / 12)
+    _ffmpeg(["-i", str(src), "-af", f"aresample=44100,asetrate={44100 * rate:.0f},aresample=44100,"
+             f"atempo={1 / rate:.5f}", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "128k", str(out)])
+
+
+def join(parts: list[Path], out: Path, gap: float = 0.25) -> None:
+    """Met bout à bout les répliques d'une scène, avec un court silence entre deux voix."""
+    inputs, chains = [], []
+    for i, part in enumerate(parts):
+        inputs += ["-i", str(part)]
+        pad = f",apad=pad_dur={gap}" if i < len(parts) - 1 else ""
+        chains.append(f"[{i}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono{pad}[p{i}]")
+    labels = "".join(f"[p{i}]" for i in range(len(parts)))
+    chains.append(f"{labels}concat=n={len(parts)}:v=0:a=1[out]")
+    _ffmpeg([*inputs, "-filter_complex", ";".join(chains), "-map", "[out]", "-ac", "1",
+             "-c:a", "libmp3lame", "-b:a", "128k", str(out)])

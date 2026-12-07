@@ -15,6 +15,7 @@ from ..config import get_settings
 from ..db import get_db, utcnow
 from ..i18n import UI_LANGS, translate
 from ..models import Episode, Story, User, UserSession
+from ..pipeline import cast
 from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
 from ..plans import (DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICE_SAMPLE,
@@ -237,7 +238,7 @@ def episode_page(request: Request, episode_id: int, db: Session = Depends(get_db
                   can_continue=(ep.status == "done" and ep.number == latest_done and not busy
                                 and not stories.finished(story)),
                   q=quota_view(db, user), label=STATUS_LABELS.get(_stage(ep), ""),
-                  share=_share_box(request, db, user, story))
+                  share=_share_box(request, db, user, story), voices=cast.label(cast.load(story.voice_cast)))
 
 
 def _share_box(request: Request, db: Session, user: User, story: Story) -> dict | None:

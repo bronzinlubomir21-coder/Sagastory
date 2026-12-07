@@ -22,7 +22,7 @@ from ..i18n import translate
 from ..models import Episode, ModerationEvent, Story, User
 from ..plans import DEFAULT_VOICE, GENRE_NAMES, TIERS, Tier, scene_count
 from ..services import account, profile, stories
-from . import aivideo, costs, images, render, sfx, voice, writer
+from . import aivideo, cast, costs, images, render, sfx, voice, writer
 from .providers import providers
 
 log = logging.getLogger("saga.job")
@@ -53,7 +53,8 @@ def fit_scenes(scenes: list[writer.Scene], n: int) -> list[writer.Scene]:
         group = scenes[round(k * size):round((k + 1) * size)]
         if group:
             out.append(writer.Scene(" ".join(s.narration for s in group), group[0].image_prompt,
-                                    next((s.sound for s in group if s.sound), "")))
+                                    next((s.sound for s in group if s.sound), ""),
+                                    [line for s in group for line in s.spoken()]))
     return out
 
 
@@ -75,15 +76,26 @@ def _image(provider: str, genre: str, index: int, prompt: str, characters: str, 
                            tier=tier, out=out)
 
 
-def _voice(provider: str, text: str, voice_name: str, genre: str, tier: Tier, out: Path) -> float:
+def _voice(provider: str, text: str, voice_name: str, genre: str, tier: Tier, out: Path,
+           role: cast.Role | None = None) -> float:
+    """Une réplique : le narrateur (role None) ou un personnage, dans sa voix (et sa variante)."""
+    raw = out.with_name(out.stem + "_raw.mp3") if role and role.pitch else out
     for attempt in (1, 2):
         try:
-            return voice.generate(provider, text=text, voice=voice_name, genre=genre, tier=tier, out=out)
+            usd = voice.generate(provider, text=text, voice=role.voice if role else voice_name, genre=genre,
+                                 tier=tier, out=raw, character=(role.hint or role.name) if role else "")
+            break
         except voice.VoiceError as exc:
             if not exc.retryable or attempt == 2:
                 raise
             time.sleep(3)
-    return 0.0
+    if raw != out:
+        voice.shift_pitch(raw, out, role.pitch)
+    return usd
+
+
+def _speakers(scenes: list[writer.Scene]) -> list[str]:
+    return list(dict.fromkeys(line.speaker for sc in scenes for line in sc.spoken()))
 
 
 def _previous(story: Story, ep: Episode) -> Episode | None:
@@ -141,7 +153,8 @@ def _make(db: Session, ep: Episode) -> None:
             idea=ep.prompt, genre=story.genre, language=story.language, ui_language=user.lang,
             tier=tier, episode_no=ep.number, summary=story.summary, characters=story.visual_bible,
             previous_title=prev.title if prev else "", story_title=story.title,
-            ending="single" if single else ("finale" if is_final else ""), adult=profile.is_adult(user))
+            ending="single" if single else ("finale" if is_final else ""), adult=profile.is_adult(user),
+            voices=[(r.name, r.gender) for r in cast.load(story.voice_cast).values()])
         script = writer.write_with_claude(request, cfg.get("anthropic_api_key", db),
                                           translate(user.lang, REFUSAL_FALLBACK))
     if script.cost_usd:
@@ -214,21 +227,37 @@ def _make(db: Session, ep: Episode) -> None:
                 nearest = min(ok, key=lambda k: abs(k - i))
                 shutil.copyfile(img_paths[nearest], img_paths[i])
 
-    # 3. Voix off
+    # 3. Voix : le narrateur garde la voix choisie, chaque personnage qui parle a la sienne
     _save(db, ep, "voice", 60)
     voice_name = story.voice or DEFAULT_VOICE.get(story.genre, "onyx")
+    roles = cast.load(story.voice_cast)
+    several = cfg.get("dialogue_voices", db) != "off"
+    if several:
+        roles = cast.assign(roles, voice_name, script.cast, _speakers(scenes))
     audio_paths = [work / f"voice_{i:03d}.mp3" for i in range(len(scenes))]
+    pieces: dict[int, list[Path]] = {}
+    jobs = []
+    for i, sc in enumerate(scenes):
+        parts = cast.segments(sc.spoken(), roles) if several else [(None, sc.narration)]
+        paths = ([audio_paths[i]] if len(parts) == 1
+                 else [work / f"voice_{i:03d}_{j:02d}.mp3" for j in range(len(parts))])
+        pieces[i] = paths
+        jobs += [(i, text, role, paths[j]) for j, (role, text) in enumerate(parts)]
+    scene_usd = [0.0] * len(scenes)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {pool.submit(_voice, prov["voice"], sc.narration, voice_name, story.genre, tier,
-                               audio_paths[i]): i for i, sc in enumerate(scenes)}
+        futures = {pool.submit(_voice, prov["voice"], text, voice_name, story.genre, tier, path, role): i
+                   for i, text, role, path in jobs}
         for count, fut in enumerate(as_completed(futures), 1):
-            usd = fut.result()
-            if usd:
-                spent += costs.record(db, provider=prov["voice"], kind="voice", usd=usd,
-                                      detail=f"{tier.key} #{futures[fut] + 1}", user_id=user.id,
-                                      episode_id=ep.id)
-            ep.cost_micros = spent
-            _save(db, ep, progress=60 + 15 * count / len(scenes))
+            scene_usd[futures[fut]] += fut.result() or 0.0
+            _save(db, ep, progress=60 + 15 * count / len(jobs))
+    for i, paths in pieces.items():
+        if len(paths) > 1:
+            voice.join(paths, audio_paths[i])
+        if scene_usd[i]:
+            spent += costs.record(db, provider=prov["voice"], kind="voice", usd=scene_usd[i],
+                                  detail=f"{tier.key} #{i + 1}", user_id=user.id, episode_id=ep.id)
+    ep.cost_micros = spent
+    db.commit()
 
     # 3 bis. Bruitages d'ambiance : un plus, jamais bloquant
     sound_paths: list[Path | None] = [None] * len(scenes)
@@ -303,6 +332,8 @@ def _make(db: Session, ep: Episode) -> None:
         story.title = title[:200]
     story.summary = script.summary or story.summary
     story.visual_bible = script.characters or story.visual_bible
+    if roles:
+        story.voice_cast = cast.dump(roles)
     story.updated_at = utcnow()
     db.commit()
     costs.check_spend_alert(db)

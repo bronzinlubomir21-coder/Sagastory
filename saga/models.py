@@ -127,6 +127,7 @@ class Story(Base):
     genre: Mapped[str] = mapped_column(String(20))
     language: Mapped[str] = mapped_column(String(10))
     voice: Mapped[str] = mapped_column(String(40), default="")
+    voice_cast: Mapped[str | None] = mapped_column(Text)  # voix des personnages (JSON), gardées d'un épisode à l'autre
     # Mini-résumé (3 à 4 lignes) : personnages, lieu, dernier rebondissement
     summary: Mapped[str] = mapped_column(Text, default="")
     # Description visuelle des personnages, pour garder les mêmes visages

@@ -37,6 +37,9 @@
       <p class="muted small">{{ _("Sur iPhone : « Enregistrer la vidéo » la met dans Photos. Sinon, « Télécharger » puis app Fichiers ▸ Partager ▸ « Enregistrer la vidéo ».") }} <a href="/{{ lang }}/aide#iphone">{{ _("Aide") }}</a></p>
       {% if ep.expires_at %}<p class="notice notice-warn small">{{ _("Cette vidéo sera effacée le {date}. Télécharge-la avant.", date=date(ep.expires_at)) }}</p>{% endif %}
     </div>
+    {% if voices %}
+      <p class="muted small voices-line">{{ _("Voix") }} : {{ _("narrateur") }} · {{ story.voice|capitalize }}{% for name, v, variant in voices %} ; {{ name }} · {{ v|capitalize }}{% if variant %} ({{ _("variante") }}){% endif %}{% endfor %}</p>
+    {% endif %}
 
     {% if ep.status == 'done' and (ep.final or story.single) %}
       <div class="the-end">
