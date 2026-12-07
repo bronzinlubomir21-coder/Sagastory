@@ -46,6 +46,7 @@ FLASH = {
     "downgrade_planned": "Le changement de forfait se fera au début du prochain mois.",
     "downgrade_cancelled": "Le changement de forfait prévu est annulé.",
     "payment_ok": "Merci ! Ton paiement est validé.",
+    "donation_ok": "Merci beaucoup pour ton don ! Un e-mail de remerciement est parti.",
     "lang_changed": "Langue changée.",
     "email_change_sent": "Un e-mail de confirmation est parti vers ta nouvelle adresse.",
     "email_changed": "Ton adresse e-mail est changée.",

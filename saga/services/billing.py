@@ -17,7 +17,7 @@ from .. import audit
 from .. import settings_store as cfg
 from ..config import get_settings
 from ..db import utcnow
-from ..models import PackPurchase, Partner, PromoCode, PromoRedemption, StripeEvent, User
+from ..models import Donation, PackPurchase, Partner, PromoCode, PromoRedemption, StripeEvent, User
 from ..plans import PACKS, PAID_PLANS, PLANS
 from . import registry
 
@@ -301,6 +301,44 @@ def checkout_pack(db: Session, user: User, pack: str) -> str:
     return session.url
 
 
+DONATION_MIN, DONATION_MAX = 100, 50000  # de 1 € à 500 €
+DONATION_NAMES = {"fr": "Don pour soutenir SagaStory", "en": "Donation to support SagaStory"}
+
+
+def checkout_donation(db: Session, user: User, cents: int) -> str:
+    """Page de paiement Stripe d'un don (paiement unique, sans contrepartie)."""
+    if not DONATION_MIN <= cents <= DONATION_MAX:
+        raise BillingError("Montant de don hors limites.")
+    base = get_settings().base_url.rstrip("/")
+    meta = {"user_id": str(user.id), "kind": "donation", "amount": str(cents)}
+    lang = user.lang if user.lang in ("fr", "en") else "fr"
+    session = client(db).v1.checkout.sessions.create({
+        "mode": "payment", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
+        "line_items": [{"quantity": 1, "price_data": {
+            "currency": "eur", "unit_amount": cents, "tax_behavior": "inclusive",
+            "product_data": {"name": DONATION_NAMES[lang], "metadata": {"saga_key": "donation"}}}}],
+        "success_url": f"{base}/app/soutenir/merci?session_id={{CHECKOUT_SESSION_ID}}",
+        "cancel_url": f"{base}/app/soutenir", "locale": lang,
+        "submit_type": "donate", "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
+        "invoice_creation": {"enabled": True, "invoice_data": {"metadata": {"kind": "donation"},
+                                                                "description": DONATION_NAMES[lang]}},
+    })
+    return session.url
+
+
+def _record_donation(db: Session, user: User, obj: dict) -> None:
+    if obj.get("payment_status") != "paid":
+        return
+    if db.scalar(select(Donation.id).where(Donation.stripe_session_id == obj["id"])):
+        return
+    cents = int(obj.get("amount_total") or 0)
+    db.add(Donation(user_id=user.id, customer_no=user.customer_no, amount_cents=cents,
+                    stripe_session_id=obj["id"]))
+    audit.log(db, user.customer_no, "don_recu", f"{cents / 100:.2f} €")
+    from .. import emails
+    emails.send_donation_thanks(db, user.email, user.lang, cents)
+
+
 def portal_url(db: Session, user: User) -> str:
     params: dict = {"customer": ensure_customer(db, user),
                     "return_url": get_settings().base_url.rstrip("/") + "/app/abonnement"}
@@ -469,6 +507,9 @@ def _on_checkout(db: Session, obj: dict) -> None:
         return
     if obj.get("customer") and not user.stripe_customer_id:
         user.stripe_customer_id = obj["customer"]
+    if obj.get("mode") == "payment" and meta.get("kind") == "donation":
+        _record_donation(db, user, obj)
+        return
     if obj.get("mode") == "payment" and meta.get("kind") == "pack":
         if obj.get("payment_status") != "paid" or meta.get("pack") not in PACKS:
             return
@@ -500,6 +541,8 @@ def _on_invoice_paid(db: Session, invoice: dict) -> None:
     user = _user_for(db, invoice.get("customer"))
     if user is None:
         return
+    if (invoice.get("metadata") or {}).get("kind") == "donation":
+        return  # un don n'est pas un achat : il ne retire pas l'essai gratuit
     if (invoice.get("amount_paid") or 0) > 0:
         user.ever_paid = True
     sub_id = _subscription_of_invoice(invoice)

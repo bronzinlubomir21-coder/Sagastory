@@ -84,6 +84,12 @@ def send_cancel_confirmation(db: Session, to: str, lang: str, end_date: str, tri
     send_email(db, to, translate(lang, "Confirmation de ta résiliation"), body + _sign(lang))
 
 
+def send_donation_thanks(db: Session, to: str, lang: str, cents: int) -> None:
+    amount = f"{cents / 100:.2f}".replace(".", ",") + " €" if lang == "fr" else f"€{cents / 100:.2f}"
+    body = translate(lang, "Bonjour,\n\nMerci beaucoup pour ton don de {amount} ! Il nous aide à faire vivre et grandir SagaStory.\n\nTon reçu de paiement t'est envoyé par Stripe. Ce don est un soutien volontaire, sans contrepartie : il ne donne pas droit à une réduction d'impôt.", amount=amount)
+    send_email(db, to, translate(lang, "Merci pour ton don"), body + _sign(lang))
+
+
 def send_partner_reminder(db: Session, to: str, lang: str, end_date: str, link: str) -> None:
     body = translate(lang, "Bonjour,\n\nTa période offerte de partenaire se termine le {date}. Pour garder ton forfait, enregistre ta carte ici :\n{link}\n\nSans carte, ton compte repassera en Gratuit à cette date ; tes vidéos en trop resteront 30 jours.", date=end_date, link=link)
     send_email(db, to, translate(lang, "Ta période offerte se termine dans 7 jours"), body + _sign(lang))

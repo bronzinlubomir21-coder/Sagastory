@@ -14,7 +14,7 @@ from .. import audit, emails
 from .. import settings_store as cfg
 from ..config import get_settings
 from ..db import get_db, utcnow
-from ..models import (AuditLog, ContactMessage, CostEntry, Episode, ModerationEvent, OutboxEmail, PackPurchase,
+from ..models import (AuditLog, ContactMessage, CostEntry, Donation, Episode, ModerationEvent, OutboxEmail, PackPurchase,
                       Partner, PromoCode, PromoRedemption, Story, User)
 from ..pipeline import costs
 from ..pipeline.providers import providers
@@ -118,7 +118,12 @@ def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Dep
     gdpr_due = [(m, m.created_at + timedelta(days=30)) for m in db.scalars(
         select(ContactMessage).where(ContactMessage.kind == "gdpr", ContactMessage.status == "open")
         .order_by(ContactMessage.created_at)).all()]
-    return render(request, "admin/dashboard.html", spent_today=costs.spent_since(db, today),
+    donations = db.execute(select(func.count(Donation.id), func.coalesce(func.sum(Donation.amount_cents), 0))).one()
+    donations_month = db.scalar(select(func.coalesce(func.sum(Donation.amount_cents), 0)).where(
+        Donation.created_at >= month)) or 0
+    last_donations = db.scalars(select(Donation).order_by(Donation.created_at.desc()).limit(10)).all()
+    return render(request, "admin/dashboard.html", donations_count=donations[0], donations_total=donations[1],
+                  donations_month=donations_month, last_donations=last_donations, spent_today=costs.spent_since(db, today),
                   spent_month=costs.spent_since(db, month), alert=cfg.get_float("spend_alert_eur", db),
                   series=series, series_max=max([v for _d, v in series] + [1]), by_plan=by_plan, mrr=mrr,
                   ep_counts=ep_counts, in_progress=db.scalar(select(func.count(Episode.id)).where(

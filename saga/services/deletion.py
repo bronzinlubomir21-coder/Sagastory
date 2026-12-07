@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..emails import send_email
 from ..i18n import translate
-from ..models import Episode, User
+from ..models import Donation, Episode, User
 from . import billing, registry, stories
 
 
@@ -44,6 +44,11 @@ def export_data(db: Session, user: User) -> str:
              "creee_le": e.created_at.isoformat() if e.created_at else None,
              "effacee_le": e.expires_at.isoformat() if e.expires_at else None}
             for e in episodes
+        ],
+        "dons": [
+            {"montant_euros": d.amount_cents / 100, "le": d.created_at.isoformat() if d.created_at else None}
+            for d in db.scalars(select(Donation).where(Donation.user_id == user.id)
+                                .order_by(Donation.created_at)).all()
         ],
         "note": "Les vidéos se téléchargent depuis « Mes histoires ». Les factures sont disponibles dans « Abonnement ».",
     }

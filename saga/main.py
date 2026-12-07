@@ -65,11 +65,12 @@ def create_app() -> FastAPI:
     app = FastAPI(title="SagaStory", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
-    from .routes import admin, app_client, auth, billing, public
+    from .routes import admin, app_client, auth, billing, donate, public
     app.include_router(billing.webhook_router)
     app.include_router(auth.router)
     app.include_router(app_client.router)
     app.include_router(billing.router)
+    app.include_router(donate.router)
     app.include_router(admin.router)
     app.include_router(public.router)
 

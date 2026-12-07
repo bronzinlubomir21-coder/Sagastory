@@ -60,6 +60,14 @@
     </tbody></table>
   </div>
   <div class="card">
+    <h2>Dons</h2>
+    <table class="table"><tbody>
+      <tr><td>Ce mois-ci</td><td class="num">{{ eur(donations_month) }}</td></tr>
+      <tr><td>Depuis le début ({{ donations_count }} don{{ 's' if donations_count > 1 }})</td><td class="num">{{ eur(donations_total) }}</td></tr>
+      {% for d in last_donations %}<tr><td class="small">{% if d.user_id %}<a href="/admin/clients/{{ d.user_id }}">{{ d.customer_no }}</a>{% else %}{{ d.customer_no }}{% endif %} · {{ date(d.created_at) }}</td><td class="num">{{ eur(d.amount_cents) }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card">
     <h2>Vidéos des 7 derniers jours</h2>
     <table class="table"><tbody>
       <tr><td>Prêtes</td><td class="num">{{ ep_counts.get('done', 0) }}</td></tr>

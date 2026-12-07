@@ -184,6 +184,18 @@ class PackPurchase(Base):
     stripe_session_id: Mapped[str | None] = mapped_column(String(100), unique=True)
 
 
+class Donation(Base):
+    """Don volontaire pour soutenir le projet (sans contrepartie). Gardé 10 ans, comme les factures."""
+    __tablename__ = "donations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    customer_no: Mapped[str] = mapped_column(String(16))
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    stripe_session_id: Mapped[str] = mapped_column(String(100), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class PromoCode(Base):
     __tablename__ = "promo_codes"
 
