@@ -107,6 +107,7 @@ def test_checkout_sends_only_parameters_stripe_accepts(client, monkeypatch):
     monkeypatch.setattr(billing, "client", lambda db=None: fake)
     monkeypatch.setattr(billing, "ensure_customer", lambda db, user: "cus_test")
     monkeypatch.setattr(billing, "price_id", lambda key, db=None: "price_test")
+    monkeypatch.setattr(billing, "pack_price_id", lambda db, key: "price_pack_test")
     from sqlalchemy import select
     email = signup(client)
     db = new_session()
@@ -120,3 +121,41 @@ def test_checkout_sends_only_parameters_stripe_accepts(client, monkeypatch):
     for params in sent:
         assert "payment_method_types" not in params
         assert params["managed_payments"] == {"enabled": False}
+
+
+def test_pack_price_created_as_monthly_is_repaired(monkeypatch):
+    """Un pack enregistré par erreur avec un prix mensuel : Stripe refuse le paiement unique.
+    Le site crée alors un prix unique sur le même produit et le garde."""
+    from types import SimpleNamespace
+
+    from saga.services import billing
+    created = []
+
+    class FakePrices:
+        def retrieve(self, pid):
+            if pid == "price_mensuel":
+                return SimpleNamespace(id=pid, active=True, type="recurring", product="prod_pack")
+            return SimpleNamespace(id=pid, active=True, type="one_time", product="prod_pack")
+
+        def create(self, params):
+            created.append(params)
+            return SimpleNamespace(id="price_unique")
+
+    fake = SimpleNamespace(v1=SimpleNamespace(prices=FakePrices()))
+    monkeypatch.setattr(billing, "client", lambda db=None: fake)
+    s = new_session()
+    try:
+        cfg.set_value(s, "stripe_price_pack_premium", "price_mensuel")
+        s.commit()
+        assert billing.pack_price_id(s, "pack_premium") == "price_unique"
+        params = created[0]
+        assert "recurring" not in params and params["product"] == "prod_pack"
+        assert params["unit_amount"] == 1499 and params["lookup_key"] == "saga_pack_premium"
+        assert params["transfer_lookup_key"] is True
+        assert cfg.get("stripe_price_pack_premium", s) == "price_unique"
+        # Le prix réparé est réutilisé ensuite, sans en recréer.
+        assert billing.pack_price_id(s, "pack_premium") == "price_unique" and len(created) == 1
+        cfg.set_value(s, "stripe_price_pack_premium", "")
+        s.commit()
+    finally:
+        s.close()

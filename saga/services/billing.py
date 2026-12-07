@@ -77,22 +77,55 @@ def plan_for_price(price: dict | None, db: Session | None = None) -> str | None:
 
 # --- Mise en place (bouton « Initialiser Stripe » de l'admin) ---------------------
 
+def _price_ok(price, key: str) -> bool:
+    """Un forfait se paie chaque mois ; un pack se paie une seule fois."""
+    want = "recurring" if key in PLANS else "one_time"
+    return bool(price.active) and price.type == want
+
+
+def _create_price(c, key: str, product: str | None = None) -> str:
+    """Crée le bon prix (et le produit s'il manque) ; la clé de recherche passe au nouveau prix."""
+    cents = PLANS[key].price_cents if key in PLANS else PACKS[key].price_cents
+    if not product:
+        product = c.v1.products.create({"name": PRODUCT_NAMES[key], "metadata": {"saga_key": key}}).id
+    params = {"product": product, "currency": "eur", "unit_amount": cents, "lookup_key": LOOKUP[key],
+              "transfer_lookup_key": True, "tax_behavior": "inclusive", "metadata": {"saga_key": key}}
+    if key in PLANS:
+        params["recurring"] = {"interval": "month"}
+    return c.v1.prices.create(params).id
+
+
+def _product_id(price) -> str | None:
+    prod = getattr(price, "product", None)
+    return prod if isinstance(prod, str) or prod is None else prod.id
+
+
+def pack_price_id(db: Session, key: str) -> str:
+    """Prix d'un pack, réparé s'il a été créé par erreur comme un abonnement mensuel."""
+    pid = price_id(key, db)
+    c = client(db)
+    price = c.v1.prices.retrieve(pid)
+    if _price_ok(price, key):
+        return pid
+    log.warning("prix du pack %s inutilisable (%s) : création d'un prix unique", key, price.type)
+    pid = _create_price(c, key, _product_id(price))
+    cfg.set_value(db, f"stripe_price_{key}", pid)
+    db.commit()
+    return pid
+
+
 def setup_stripe(db: Session) -> list[str]:
     """Crée les produits, les prix, le webhook et le portail client s'ils manquent."""
     c = client(db)
     done = []
-    existing = {p.lookup_key: p.id for p in c.v1.prices.list({"lookup_keys": list(LOOKUP.values()),
-                                                                "limit": 20}).data}
+    existing = {p.lookup_key: p for p in c.v1.prices.list({"lookup_keys": list(LOOKUP.values()),
+                                                             "limit": 20}).data}
     for key, lookup in LOOKUP.items():
-        pid = existing.get(lookup)
-        if not pid:
-            cents = PLANS[key].price_cents if key in PLANS else PACKS[key].price_cents
-            product = c.v1.products.create({"name": PRODUCT_NAMES[key], "metadata": {"saga_key": key}})
-            params = {"product": product.id, "currency": "eur", "unit_amount": cents, "lookup_key": lookup,
-                      "tax_behavior": "inclusive", "metadata": {"saga_key": key}}
-            if key in PLANS:
-                params["recurring"] = {"interval": "month"}
-            pid = c.v1.prices.create(params).id
+        price = existing.get(lookup)
+        if price is not None and _price_ok(price, key):
+            pid = price.id
+        else:
+            pid = _create_price(c, key, _product_id(price) if price is not None else None)
             done.append(f"prix {key}")
         cfg.set_value(db, f"stripe_price_{key}", pid)
 
@@ -258,7 +291,7 @@ def checkout_pack(db: Session, user: User, pack: str) -> str:
     meta = {"user_id": str(user.id), "pack": pack, "kind": "pack", "waiver_at": utcnow().isoformat()}
     session = client(db).v1.checkout.sessions.create({
         "mode": "payment", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
-        "line_items": [{"price": price_id(pack, db), "quantity": 1}], "success_url": success,
+        "line_items": [{"price": pack_price_id(db, pack), "quantity": 1}], "success_url": success,
         "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
         "invoice_creation": {"enabled": True}, "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
     })
