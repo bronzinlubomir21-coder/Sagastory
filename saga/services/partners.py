@@ -77,7 +77,7 @@ def activate(db: Session, actor: str, user: User, *, plan: str, months: int, end
     user.comp_plan, user.comp_until, user.comp_reason = plan, partner.free_until, "partner"
     db.add(PromoCode(code=code, kind="percent" if code_percent else "none", percent=code_percent,
                      months=code_months if code_percent else 0, forever=bool(code_percent and not code_months),
-                     plans="essentiel,createur,pro", once_per_customer=True, new_customers_only=True,
+                     plans="standard,hd,premium", once_per_customer=True, new_customers_only=True,
                      partner_id=partner.id))
     audit.log(db, actor, "partenaire_active", user.customer_no, forfait=plan, mois_offerts=months,
               fin=END_CHOICES[end_choice], code=code)
@@ -97,9 +97,13 @@ def extend(db: Session, actor: str, partner: Partner, months: int) -> None:
     db.commit()
 
 
-def end(db: Session, actor: str, partner: Partner) -> None:
+def end(db: Session, actor: str, partner: Partner, by_admin: bool = False) -> None:
+    """Fin de la période offerte. Arrêt décidé par l'admin : la réduction prévue après la fin
+    (sur les achats de la boutique) est retirée aussi."""
     now = utcnow()
     partner.active = False
+    if by_admin:
+        partner.end_choice, partner.end_percent, partner.end_months = "normal", 0, 0
     partner.ended_at = now
     partner.free_until = min(partner.free_until, now)
     user = partner.user
@@ -118,10 +122,13 @@ def stats(db: Session, partner: Partner) -> dict:
     ids = [c.id for c in codes]
     redemptions = db.scalars(select(PromoRedemption).where(PromoRedemption.promo_id.in_(ids))).all() if ids else []
     active = 0
-    for r in redemptions:
-        u = db.get(User, r.user_id) if r.user_id else None
-        if u and u.sub_plan and u.sub_status in account.ACTIVE_SUB:
-            active += 1
+    seen = set()
+    for r in redemptions:  # clients amenés qui ont payé des vidéos (chacun compté une fois)
+        u = db.get(User, r.user_id) if r.user_id and r.user_id not in seen else None
+        if u is not None:
+            seen.add(u.id)
+            if u.ever_paid or account.has_credit_sub(u):
+                active += 1
     return {"codes": codes, "signups": len(redemptions), "active": active}
 
 
@@ -131,7 +138,7 @@ def process(db: Session) -> int:
     count = 0
     for partner in db.scalars(select(Partner).where(Partner.active.is_(True))).all():
         user = partner.user
-        subscribed = bool(user.sub_plan and user.sub_status in account.ACTIVE_SUB)
+        subscribed = bool(user.sub_plan and user.sub_status in account.ACTIVE_SUB) or account.has_credit_sub(user)
         if partner.free_until <= now:
             if partner.end_choice == "extend" and partner.end_months:
                 months = partner.end_months
@@ -143,7 +150,7 @@ def process(db: Session) -> int:
             continue
         soon = partner.free_until - now <= timedelta(days=7)
         if soon and not partner.reminder_sent_at and not subscribed and partner.end_choice != "extend":
-            link = get_settings().base_url.rstrip("/") + "/app/abonnement"
+            link = get_settings().base_url.rstrip("/") + "/app/boutique"
             send_partner_reminder(db, user.email, user.lang, fmt_date(partner.free_until, user.lang), link)
             partner.reminder_sent_at = now
             db.commit()

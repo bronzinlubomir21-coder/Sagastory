@@ -90,13 +90,13 @@ def send_email_change(db: Session, to: str, lang: str, link: str) -> None:
     send_email(db, to, translate(lang, "Confirme ta nouvelle adresse e-mail"), body + _sign(lang))
 
 
-def send_cancel_confirmation(db: Session, to: str, lang: str, end_date: str, trial: bool = False) -> None:
-    if trial:
-        body = translate(lang, "Bonjour,\n\nTa résiliation est bien enregistrée. Tu es en essai gratuit : tu ne seras pas prélevé. Ton essai reste actif jusqu'au {date}, puis ton compte repasse en Gratuit.\n\nSi tu reprends un abonnement plus tard, il sera payé dès le premier jour : l'essai gratuit n'est offert qu'une fois.\n\nTélécharge les vidéos que tu veux garder : elles restent disponibles 30 jours après la fin de ton essai.", date=end_date)
-        send_email(db, to, translate(lang, "Confirmation de ta résiliation"), body + _sign(lang))
-        return
-    body = translate(lang, "Bonjour,\n\nTa résiliation est bien enregistrée. Ton forfait reste actif jusqu'au {date}, puis ton compte repasse en Gratuit. Aucun autre paiement ne sera prélevé.\n\nTélécharge les vidéos que tu veux garder : elles restent disponibles 30 jours après la fin de ton forfait.", date=end_date)
-    send_email(db, to, translate(lang, "Confirmation de ta résiliation"), body + _sign(lang))
+def send_sub_stopped(db: Session, to: str, lang: str, credits_left: int) -> None:
+    """Arrêt de l'abonnement de la boutique : plus de prélèvement, crédits gardés."""
+    if credits_left:
+        body = translate(lang, "Bonjour,\n\nTon abonnement est bien arrêté : aucun autre prélèvement ne sera fait.\n\nTes crédits restants ({n} vidéo(s)) restent sur ton compte et utilisables quand tu veux, sans date limite.\n\nTu peux reprendre un abonnement ou acheter des vidéos à tout moment dans la Boutique.", n=credits_left)
+    else:
+        body = translate(lang, "Bonjour,\n\nTon abonnement est bien arrêté : aucun autre prélèvement ne sera fait.\n\nTu peux reprendre un abonnement ou acheter des vidéos à tout moment dans la Boutique.")
+    send_email(db, to, translate(lang, "Ton abonnement est arrêté"), body + _sign(lang))
 
 
 def send_donation_thanks(db: Session, to: str, lang: str, cents: int) -> None:
@@ -106,7 +106,7 @@ def send_donation_thanks(db: Session, to: str, lang: str, cents: int) -> None:
 
 
 def send_partner_reminder(db: Session, to: str, lang: str, end_date: str, link: str) -> None:
-    body = translate(lang, "Bonjour,\n\nTa période offerte de partenaire se termine le {date}. Pour garder ton forfait, enregistre ta carte ici :\n{link}\n\nSans carte, ton compte repassera en Gratuit à cette date ; tes vidéos en trop resteront 30 jours.", date=end_date, link=link)
+    body = translate(lang, "Bonjour,\n\nTa période offerte de partenaire se termine le {date}. Ensuite, ton compte repasse en Gratuit (1 vidéo par mois) ; pour faire plus de vidéos, choisis ta formule dans la Boutique :\n{link}\n\nLes vidéos en trop dans ton espace resteront 30 jours : télécharge celles que tu veux garder.", date=end_date, link=link)
     send_email(db, to, translate(lang, "Ta période offerte se termine dans 7 jours"), body + _sign(lang))
 
 

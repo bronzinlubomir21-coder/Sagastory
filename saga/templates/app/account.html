@@ -14,7 +14,8 @@
       <dt>{{ _("Entreprise") }}</dt><dd>{{ user.company_name }}{% if user.siret %} · <span class="muted">SIRET {{ user.siret }}</span>{% endif %}</dd>
       {% endif %}
       <dt>{{ _("Adresse e-mail") }}</dt><dd>{{ user.email }}{% if not user.email_verified_at %} <span class="badge badge-failed">{{ _("à confirmer") }}</span>{% endif %}</dd>
-      <dt>{{ _("Forfait") }}</dt><dd>{{ plan_name(q.plan.key) }} · <a href="/app/abonnement">{{ _("Abonnement") }}</a></dd>
+      <dt>{{ _("Mes crédits") }}</dt><dd>{% for t in ('standard', 'hd', 'premium') %}{{ formule_name(t) }} {{ q.credits[t] }}{% if not loop.last %} · {% endif %}{% endfor %} · <a href="/app/boutique">{{ _("Boutique") }}</a></dd>
+      {% if q.plan.key not in ('free', 'admin') %}<dt>{{ _("Forfait offert") }}</dt><dd>{{ plan_name(q.plan.key) }}{% if user.comp_until %} · {{ _("jusqu'au {date}", date=date(user.comp_until)) }}{% endif %}</dd>{% endif %}
       <dt>{{ _("Inscrit le") }}</dt><dd>{{ date(user.created_at) }}</dd>
     </dl>
   </div>
@@ -103,7 +104,7 @@
   {% if not user.is_admin %}
   <details class="card danger-zone" {% if errors.get('delete') %}open{% endif %}>
     <summary>{{ _("Supprimer mon compte") }}</summary>
-    <p>{{ _("Tout est effacé tout de suite : histoires, vidéos, compte. Ton abonnement s'arrête sans remboursement du mois en cours. Les factures restent conservées 10 ans, comme la loi l'impose.") }}</p>
+    <p>{{ _("Tout est effacé tout de suite : histoires, vidéos, compte. Ton abonnement s'arrête, et les crédits non utilisés sont perdus, sans remboursement. Les factures restent conservées 10 ans, comme la loi l'impose.") }}</p>
     <form method="post" action="/app/compte/supprimer" class="form">
       {{ m.csrf_field() }}
       <label>{{ _("Mot de passe") }}<input type="password" name="password" required autocomplete="current-password"></label>

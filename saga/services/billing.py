@@ -1,15 +1,20 @@
-"""Paiements avec Stripe : forfaits, packs, codes promo, changements de forfait.
+"""Paiements avec Stripe : la boutique de crédits vidéo (achat unique ou abonnement), les dons.
 
 Les cartes bancaires ne passent jamais par SagaStory : le client paie sur la
-page de Stripe. Stripe prévient le site par « webhook » de chaque paiement.
+page de Stripe. Stripe prévient le site par « webhook » de chaque paiement ; chaque
+paiement de la boutique ajoute des crédits (une seule fois, même si l'avis arrive deux fois).
+
+Les anciens forfaits mensuels ne sont plus vendus : leur synchronisation reste en place
+pour un éventuel ancien abonnement.
 """
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import stripe
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from stripe import SignatureVerificationError, StripeError
 
@@ -18,19 +23,22 @@ from .. import settings_store as cfg
 from ..config import get_settings
 from ..db import utcnow
 from ..models import Donation, PackPurchase, Partner, PromoCode, PromoRedemption, StripeEvent, User
-from ..plans import PACKS, PAID_PLANS, PLANS
-from . import registry
+from ..plans import FORMULES, INTERVALS, MAX_CREDITS_PER_ORDER, PAID_PLANS, formule_name
+from . import account, registry
 
 log = logging.getLogger("saga.billing")
 
+# Anciens forfaits mensuels (plus vendus) : sert à reconnaître un ancien abonnement.
 LOOKUP = {"essentiel": "saga_essentiel_monthly", "createur": "saga_createur_monthly",
-          "pro": "saga_pro_monthly", "pack_hd": "saga_pack_hd", "pack_premium": "saga_pack_premium"}
-PRODUCT_NAMES = {"essentiel": "SagaStory Essentiel", "createur": "SagaStory Créateur", "pro": "SagaStory Pro",
-                 "pack_hd": "SagaStory Pack 5 vidéos 1080p", "pack_premium": "SagaStory Pack 5 vidéos premium"}
+          "pro": "saga_pro_monthly"}
+# Produits Stripe de la boutique (un par formule) : le prix d'une vidéo est envoyé à chaque achat.
+CREDIT_PRODUCT_NAMES = {"standard": "SagaStory : vidéo Standard (720p, 30 s)",
+                        "hd": "SagaStory : vidéo HD (1080p, 60 s)",
+                        "premium": "SagaStory : vidéo Pro (1080p premium, 90 s)"}
+ENDED = ("canceled", "incomplete_expired")
 WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created",
                   "customer.subscription.updated", "customer.subscription.deleted",
                   "invoice.paid", "invoice.payment_failed"]
-TRIAL_MIN = timedelta(hours=49)  # Stripe exige au moins 48 h d'essai
 
 
 class BillingError(Exception):
@@ -58,13 +66,6 @@ def to_ts(dt: datetime) -> int:
     return int(dt.replace(tzinfo=timezone.utc).timestamp())
 
 
-def price_id(key: str, db: Session | None = None) -> str:
-    pid = cfg.get(f"stripe_price_{key}", db)
-    if not pid:
-        raise BillingError("Le paiement n'est pas encore configuré (prix Stripe manquant).")
-    return pid
-
-
 def plan_for_price(price: dict | None, db: Session | None = None) -> str | None:
     if not price:
         return None
@@ -77,57 +78,31 @@ def plan_for_price(price: dict | None, db: Session | None = None) -> str | None:
 
 # --- Mise en place (bouton « Initialiser Stripe » de l'admin) ---------------------
 
-def _price_ok(price, key: str) -> bool:
-    """Un forfait se paie chaque mois ; un pack se paie une seule fois."""
-    want = "recurring" if key in PLANS else "one_time"
-    return bool(price.active) and price.type == want
-
-
-def _create_price(c, key: str, product: str | None = None) -> str:
-    """Crée le bon prix (et le produit s'il manque) ; la clé de recherche passe au nouveau prix."""
-    cents = PLANS[key].price_cents if key in PLANS else PACKS[key].price_cents
-    if not product:
-        product = c.v1.products.create({"name": PRODUCT_NAMES[key], "metadata": {"saga_key": key}}).id
-    params = {"product": product, "currency": "eur", "unit_amount": cents, "lookup_key": LOOKUP[key],
-              "transfer_lookup_key": True, "tax_behavior": "inclusive", "metadata": {"saga_key": key}}
-    if key in PLANS:
-        params["recurring"] = {"interval": "month"}
-    return c.v1.prices.create(params).id
-
-
-def _product_id(price) -> str | None:
-    prod = getattr(price, "product", None)
-    return prod if isinstance(prod, str) or prod is None else prod.id
-
-
-def pack_price_id(db: Session, key: str) -> str:
-    """Prix d'un pack, réparé s'il a été créé par erreur comme un abonnement mensuel."""
-    pid = price_id(key, db)
-    c = client(db)
-    price = c.v1.prices.retrieve(pid)
-    if _price_ok(price, key):
-        return pid
-    log.warning("prix du pack %s inutilisable (%s) : création d'un prix unique", key, price.type)
-    pid = _create_price(c, key, _product_id(price))
-    cfg.set_value(db, f"stripe_price_{key}", pid)
+def credit_product(db: Session, tier: str, c=None) -> str:
+    """Produit Stripe d'une formule : créé au premier besoin, recréé s'il a été archivé ou supprimé."""
+    c = c or client(db)
+    pid = cfg.get(f"stripe_product_{tier}", db)
+    if pid:
+        try:
+            if c.v1.products.retrieve(pid).active:
+                return pid
+        except StripeError as exc:
+            log.warning("produit %s introuvable (%s) : création d'un nouveau", tier, exc)
+    pid = c.v1.products.create({"name": CREDIT_PRODUCT_NAMES[tier],
+                                "metadata": {"saga_key": f"credits_{tier}"}}).id
+    cfg.set_value(db, f"stripe_product_{tier}", pid)
     db.commit()
     return pid
 
 
 def setup_stripe(db: Session) -> list[str]:
-    """Crée les produits, les prix, le webhook et le portail client s'ils manquent."""
+    """Crée les produits de la boutique, le webhook et le portail client s'ils manquent."""
     c = client(db)
     done = []
-    existing = {p.lookup_key: p for p in c.v1.prices.list({"lookup_keys": list(LOOKUP.values()),
-                                                             "limit": 20}).data}
-    for key, lookup in LOOKUP.items():
-        price = existing.get(lookup)
-        if price is not None and _price_ok(price, key):
-            pid = price.id
-        else:
-            pid = _create_price(c, key, _product_id(price) if price is not None else None)
-            done.append(f"prix {key}")
-        cfg.set_value(db, f"stripe_price_{key}", pid)
+    for tier in FORMULES:
+        before = cfg.get(f"stripe_product_{tier}", db)
+        if credit_product(db, tier, c) != before:
+            done.append(f"produit {formule_name(tier)}")
 
     url = get_settings().base_url.rstrip("/") + "/stripe/webhook"
     have_secret = cfg.is_set("stripe_webhook_secret", db)
@@ -254,15 +229,32 @@ def ensure_partner_coupon(db: Session, partner: Partner) -> str | None:
     return partner.end_coupon_id
 
 
+def partner_coupon(db: Session, user: User, percent: int, months: int | None) -> str:
+    """Coupon de la réduction partenaire pour un abonnement de la boutique : à vie (gardé),
+    ou pendant les mois qui restent (un coupon neuf à chaque fois)."""
+    partner = db.scalar(select(Partner).where(Partner.user_id == user.id))
+    if months is None and partner is not None and partner.end_choice == "lifetime_discount":
+        coupon = ensure_partner_coupon(db, partner)
+        if coupon:
+            return coupon
+    params: dict = {"name": f"Partenaire -{percent}%", "percent_off": percent,
+                    "metadata": {"partner_id": str(partner.id) if partner else ""}}
+    if months is None:
+        params["duration"] = "forever"
+    else:
+        params.update(duration="repeating", duration_in_months=max(1, months))
+    return client(db).v1.coupons.create(params).id
+
+
 def active_partner(db: Session, user: User) -> Partner | None:
     return db.scalar(select(Partner).where(Partner.user_id == user.id, Partner.active.is_(True)))
 
 
-# --- Paiement d'un forfait ou d'un pack (page Stripe) ------------------------------
+# --- Paiement d'un achat de la boutique (page Stripe) -------------------------------
 
 def _urls() -> tuple[str, str]:
     base = get_settings().base_url.rstrip("/")
-    return (f"{base}/app/abonnement/merci?session_id={{CHECKOUT_SESSION_ID}}", f"{base}/app/abonnement")
+    return (f"{base}/app/boutique/merci?session_id={{CHECKOUT_SESSION_ID}}", f"{base}/app/boutique")
 
 
 # SagaStory vend en son nom (voir les CGV) : on n'utilise pas « Managed Payments », où Stripe
@@ -274,69 +266,55 @@ NO_MANAGED_PAYMENTS = {"enabled": False}
 def _withdrawal_note(user: User) -> str:
     if user.is_business:
         return f"sans objet : achat professionnel ({user.company_name}, SIRET {user.siret or '—'})"
-    return "renonciation pour la vidéo fabriquée immédiatement"
+    return "renonciation dès la première vidéo fabriquée avec ces crédits"
 
 
-def checkout_plan(db: Session, user: User, plan: str, promo: PromoCode | None) -> str:
-    """Crée la page de paiement Stripe d'un nouvel abonnement et renvoie son adresse."""
-    if plan not in PAID_PLANS:
-        raise BillingError("Forfait inconnu.")
+INTERVAL_WORDS = {"day": "par jour", "week": "par semaine", "month": "par mois"}
+
+
+def checkout_credits(db: Session, user: User, q) -> str:
+    """Page de paiement Stripe d'une commande de la boutique (achat unique ou abonnement).
+
+    Achat unique : N vidéos au prix (réduit) d'une vidéo. Abonnement : N vidéos à chaque
+    prélèvement (chaque jour, semaine ou mois), avec la réduction en coupon s'il y en a une.
+    """
+    if q.tier not in FORMULES or not 1 <= q.qty <= MAX_CREDITS_PER_ORDER or q.error:
+        raise BillingError("Commande invalide.")
+    if q.interval is not None and q.interval not in INTERVALS:
+        raise BillingError("Fréquence inconnue.")
+    c = client(db)
     success, cancel = _urls()
-    meta = {"user_id": str(user.id), "plan": plan, "kind": "plan", "waiver_at": utcnow().isoformat()}
+    meta = {"user_id": str(user.id), "kind": "credits", "tier": q.tier, "qty": str(q.qty),
+            "interval": q.interval or "", "waiver_at": utcnow().isoformat()}
+    if q.promo is not None:
+        meta["promo_id"] = str(q.promo.id)
+    if q.partner:
+        meta["partner"] = str(q.percent)
+    price_data: dict = {"currency": "eur", "product": credit_product(db, q.tier, c), "tax_behavior": "inclusive"}
     params: dict = {
-        "mode": "subscription", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
-        "line_items": [{"price": price_id(plan, db), "quantity": 1}], "success_url": success,
-        "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
+        "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
+        "success_url": success, "cancel_url": cancel,
+        "locale": user.lang if user.lang in ("fr", "en") else "auto",
         "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
-        "subscription_data": {"metadata": meta},
     }
-    discounts = []
-    partner = active_partner(db, user)
-    if partner and partner.plan == plan:
-        # Partenaire : la carte est enregistrée, le premier prélèvement a lieu à la fin des mois offerts.
-        if partner.free_until - utcnow() > TRIAL_MIN:
-            params["subscription_data"]["trial_end"] = to_ts(partner.free_until)
-        coupon = ensure_partner_coupon(db, partner)
-        if coupon:
-            discounts.append({"coupon": coupon})
-        meta["partner_id"] = str(partner.id)
+    if q.recurring:
+        price_data["unit_amount"] = q.unit
+        price_data["recurring"] = {"interval": q.interval}
+        params["mode"] = "subscription"
+        params["subscription_data"] = {"metadata": meta}
+        if q.percent:
+            coupon = (partner_coupon(db, user, q.percent, q.months) if q.partner
+                      else ensure_coupon(db, q.promo))
+            if coupon:
+                params["discounts"] = [{"coupon": coupon}]
     else:
-        # Essai gratuit (1er abonnement d'une adresse jamais vue) : carte enregistrée maintenant,
-        # 1er prélèvement à la fin de l'essai, sauf résiliation avant.
-        days = registry.trial_days(db, user, plan)
-        if days:
-            params["subscription_data"]["trial_period_days"] = days
-            params["subscription_data"]["trial_settings"] = {
-                "end_behavior": {"missing_payment_method": "cancel"}}
-            params["payment_method_collection"] = "always"
-            meta["trial_days"] = str(days)
-    if not (partner and partner.plan == plan) and promo is not None:
-        meta["promo_id"] = str(promo.id)
-        coupon = ensure_coupon(db, promo)
-        # « 1 mois payé puis 2 offerts » : la réduction est posée après le 1er paiement.
-        if coupon and not (promo.kind == "free_months" and promo.paid_months):
-            discounts.append({"coupon": coupon})
-    if discounts:
-        params["discounts"] = discounts
-    session = client(db).v1.checkout.sessions.create(params)
-    audit.log(db, user.customer_no, "consentement_paiement", plan,
-              cgv="acceptées", retractation=_withdrawal_note(user))
-    db.commit()
-    return session.url
-
-
-def checkout_pack(db: Session, user: User, pack: str) -> str:
-    if pack not in PACKS:
-        raise BillingError("Pack inconnu.")
-    success, cancel = _urls()
-    meta = {"user_id": str(user.id), "pack": pack, "kind": "pack", "waiver_at": utcnow().isoformat()}
-    session = client(db).v1.checkout.sessions.create({
-        "mode": "payment", "customer": ensure_customer(db, user), "client_reference_id": str(user.id),
-        "line_items": [{"price": pack_price_id(db, pack), "quantity": 1}], "success_url": success,
-        "cancel_url": cancel, "locale": user.lang if user.lang in ("fr", "en") else "auto",
-        "invoice_creation": {"enabled": True}, "metadata": meta, "managed_payments": NO_MANAGED_PAYMENTS,
-    })
-    audit.log(db, user.customer_no, "consentement_paiement", pack,
+        price_data["unit_amount"] = q.unit_paid
+        params["mode"] = "payment"
+        params["invoice_creation"] = {"enabled": True, "invoice_data": {"metadata": {"kind": "credits"}}}
+    params["line_items"] = [{"quantity": q.qty, "price_data": price_data}]
+    session = c.v1.checkout.sessions.create(params)
+    what = f"{q.qty} vidéo(s) {formule_name(q.tier)} " + (INTERVAL_WORDS[q.interval] if q.recurring else "(achat unique)")
+    audit.log(db, user.customer_no, "consentement_paiement", what,
               cgv="acceptées", retractation=_withdrawal_note(user))
     db.commit()
     return session.url
@@ -384,7 +362,7 @@ def _record_donation(db: Session, user: User, obj: dict) -> None:
 
 def portal_url(db: Session, user: User) -> str:
     params: dict = {"customer": ensure_customer(db, user),
-                    "return_url": get_settings().base_url.rstrip("/") + "/app/abonnement"}
+                    "return_url": get_settings().base_url.rstrip("/") + "/app/boutique"}
     conf = cfg.get("stripe_portal_config", db)
     if conf:
         params["configuration"] = conf
@@ -404,62 +382,7 @@ def invoices(db: Session, user: User) -> list[dict]:
             if i.status in ("paid", "open")]
 
 
-# --- Changements d'abonnement ------------------------------------------------------
-
-def _subscription(db: Session, user: User) -> dict:
-    if not user.stripe_subscription_id:
-        raise BillingError("Aucun abonnement en cours.")
-    return client(db).v1.subscriptions.retrieve(user.stripe_subscription_id).to_dict()
-
-
-def change_plan(db: Session, user: User, plan: str) -> str:
-    """Hausse : immédiate, au prorata. Baisse : au début du mois suivant.
-
-    Renvoie "upgraded", "downgrade_planned", "downgrade_cancelled" ou l'adresse
-    d'une facture à confirmer (paiement qui demande une validation bancaire).
-    """
-    if plan not in PAID_PLANS:
-        raise BillingError("Forfait inconnu.")
-    sub = _subscription(db, user)
-    item = sub["items"]["data"][0]
-    current = user.sub_plan
-    c = client(db)
-    if user.pending_plan and plan == current:
-        # Annule la baisse prévue : on remet le prix actuel, sans facturation.
-        c.v1.subscriptions.update(sub["id"], {"items": [{"id": item["id"], "price": price_id(current, db)}],
-                                              "proration_behavior": "none"})
-        user.pending_plan = None
-        db.commit()
-        return "downgrade_cancelled"
-    if plan == current:
-        raise BillingError("C'est déjà ton forfait.")
-    if PLANS[plan].rank > PLANS[current].rank:
-        updated = c.v1.subscriptions.update(sub["id"], {
-            "items": [{"id": item["id"], "price": price_id(plan, db)}],
-            "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete",
-            "expand": ["latest_invoice"]}).to_dict()
-        if updated.get("pending_update"):
-            invoice = updated.get("latest_invoice") or {}
-            return invoice.get("hosted_invoice_url") or "pending"
-        user.pending_plan = None
-        sync_subscription(db, user, updated)
-        db.commit()
-        return "upgraded"
-    # Baisse : Stripe facturera le nouveau prix au renouvellement ; le client garde
-    # son forfait actuel jusque-là (il l'a payé).
-    c.v1.subscriptions.update(sub["id"], {"items": [{"id": item["id"], "price": price_id(plan, db)}],
-                                          "proration_behavior": "none"})
-    user.pending_plan = plan
-    db.commit()
-    return "downgrade_planned"
-
-
-def cancel_at_period_end(db: Session, user: User, cancel: bool = True) -> None:
-    sub = client(db).v1.subscriptions.update(user.stripe_subscription_id,
-                                             {"cancel_at_period_end": cancel}).to_dict()
-    sync_subscription(db, user, sub)
-    db.commit()
-
+# --- Arrêts ---------------------------------------------------------------------------
 
 def cancel_now(db: Session, user: User) -> None:
     """Arrêt immédiat (suppression du compte, ou impayé depuis plus de 7 jours)."""
@@ -474,6 +397,67 @@ def cancel_now(db: Session, user: User) -> None:
     user.stripe_subscription_id = None
     user.pending_plan = None
     user.paid_ended_at = utcnow()
+
+
+def _clear_credit_sub(user: User) -> None:
+    user.credit_sub_id = None
+    user.credit_sub_status = None
+    user.credit_sub_tier = None
+    user.credit_sub_qty = None
+    user.credit_sub_interval = None
+    user.credit_sub_period_end = None
+    user.credit_sub_amount = None
+    user.credit_sub_since = None
+    if not user.stripe_subscription_id:
+        user.active_promo_id = None
+        user.past_due_since = None
+
+
+def stop_credit_subscription(db: Session, user: User) -> None:
+    """Arrête tout de suite l'abonnement de la boutique : plus aucun prélèvement.
+    Les crédits déjà reçus restent au client (ils ont été payés)."""
+    if not user.credit_sub_id:
+        return
+    try:
+        client(db).v1.subscriptions.cancel(user.credit_sub_id)
+    except stripe.InvalidRequestError as exc:  # déjà arrêté chez Stripe
+        log.warning("abonnement de la boutique déjà arrêté : %s", exc)
+    _clear_credit_sub(user)
+
+
+def end_credit_subscription(db: Session, user: User) -> None:
+    """Arrêt sans erreur possible (suppression du compte, impayé) : on note l'arrêt même si Stripe ne répond pas."""
+    if not user.credit_sub_id:
+        return
+    if configured(db):
+        try:
+            client(db).v1.subscriptions.cancel(user.credit_sub_id)
+        except StripeError as exc:
+            log.warning("arrêt de l'abonnement de la boutique impossible : %s", exc)
+    _clear_credit_sub(user)
+
+
+def _cancel_other_credit_subs(db: Session, user: User, keep: str) -> None:
+    """Un seul abonnement de la boutique à la fois : le nouveau remplace l'ancien (crédits gardés)."""
+    if not user.stripe_customer_id:
+        return
+    c = client(db)
+    try:
+        subs = c.v1.subscriptions.list({"customer": user.stripe_customer_id, "limit": 20}).data
+    except StripeError as exc:
+        log.warning("abonnements illisibles : %s", exc)
+        return
+    for sub in subs:
+        data = sub.to_dict() if hasattr(sub, "to_dict") else dict(sub)
+        if data.get("id") == keep or (data.get("metadata") or {}).get("kind") != "credits":
+            continue
+        if data.get("status") in ENDED:
+            continue
+        try:
+            c.v1.subscriptions.cancel(data["id"])
+            audit.log(db, user.customer_no, "abonnement_remplace", data["id"], par=keep)
+        except StripeError as exc:
+            log.warning("ancien abonnement de la boutique non arrêté : %s", exc)
 
 
 # --- Synchronisation (webhooks) ----------------------------------------------------
@@ -505,8 +489,6 @@ def sync_subscription(db: Session, user: User, sub: dict) -> None:
     user.stripe_subscription_id = sub.get("id")
     user.sub_plan = plan
     user.sub_status = status
-    if status in ("trialing", "active", "past_due", "incomplete"):
-        registry.on_subscription(db, user)  # l'essai gratuit ne sera plus proposé à cette adresse
     user.sub_period_start = start
     user.sub_period_end = end
     user.sub_cancel_at_period_end = bool(sub.get("cancel_at_period_end") or sub.get("cancel_at"))
@@ -520,6 +502,139 @@ def sync_subscription(db: Session, user: User, sub: dict) -> None:
             PromoCode.paid_months > 0, PromoRedemption.free_applied.is_(False)))
         if pending is None:
             user.active_promo_id = None
+
+
+def sync_credit_subscription(db: Session, user: User, sub: dict) -> None:
+    """Abonnement de la boutique : état, formule, nombre de vidéos, prochain prélèvement.
+
+    Les avis de Stripe peuvent arriver dans le désordre : un abonnement plus ancien que celui
+    qui est noté (remplacé) est ignoré ; un arrêt n'efface que l'abonnement noté.
+    """
+    sid = sub.get("id")
+    status = sub.get("status")
+    created = ts(sub.get("created"))
+    if user.credit_sub_id and user.credit_sub_id != sid:
+        newer = created and (user.credit_sub_since is None or created > user.credit_sub_since)
+        if status in ENDED or not newer:
+            return
+    if status in ENDED:
+        if user.credit_sub_id == sid:
+            _clear_credit_sub(user)
+        return
+    meta = sub.get("metadata") or {}
+    items = (sub.get("items") or {}).get("data") or []
+    item = items[0] if items else {}
+    price = item.get("price") or {}
+    interval = (price.get("recurring") or {}).get("interval") or meta.get("interval")
+    tier = meta.get("tier")
+    user.credit_sub_id = sid
+    user.credit_sub_since = created or user.credit_sub_since or utcnow()
+    user.credit_sub_status = status
+    user.credit_sub_tier = tier if tier in FORMULES else user.credit_sub_tier
+    try:
+        user.credit_sub_qty = int(item.get("quantity") or meta.get("qty") or 0) or user.credit_sub_qty
+    except (TypeError, ValueError):
+        pass
+    user.credit_sub_interval = interval if interval in INTERVALS else user.credit_sub_interval
+    user.credit_sub_period_end = ts(item.get("current_period_end") or sub.get("current_period_end"))
+    if status == "past_due":
+        user.past_due_since = user.past_due_since or utcnow()
+    elif status in ("active", "trialing") and not (user.sub_status == "past_due" and user.stripe_subscription_id):
+        user.past_due_since = None
+
+
+def grant_credits(db: Session, user: User, tier: str, qty: int, kind: str, ref: str,
+                  amount: int | None = None) -> bool:
+    """Ajoute des crédits (sans date limite). Une seule fois par paiement Stripe (ref)."""
+    if tier not in FORMULES or qty < 1:
+        return False
+    if db.scalar(select(PackPurchase.id).where(PackPurchase.stripe_session_id == ref)):
+        return False
+    db.add(PackPurchase(user_id=user.id, kind=kind, tier=tier, credits_total=qty, credits_used=0,
+                        amount_cents=amount, expires_at=account.NEVER, stripe_session_id=ref))
+    user.ever_paid = True
+    db.flush()
+    audit.log(db, user.customer_no, "credits_ajoutes", f"{qty} {formule_name(tier)}",
+              origine=kind, montant=f"{(amount or 0) / 100:.2f} €")
+    return True
+
+
+def _credit_meta(meta: dict) -> tuple[str, int] | None:
+    tier = meta.get("tier")
+    try:
+        qty = int(meta.get("qty") or 0)
+    except (TypeError, ValueError):
+        return None
+    if tier not in FORMULES or not 1 <= qty <= MAX_CREDITS_PER_ORDER:
+        return None
+    return tier, qty
+
+
+def _grant_for_invoice(db: Session, user: User, invoice: dict, meta: dict) -> bool:
+    """Un prélèvement payé de l'abonnement de la boutique donne ses crédits (une seule fois)."""
+    if invoice.get("status") != "paid":
+        return False
+    if invoice.get("billing_reason") not in ("subscription_create", "subscription_cycle"):
+        return False
+    parsed = _credit_meta(meta)
+    if parsed is None:
+        return False
+    tier, qty = parsed
+    granted = grant_credits(db, user, tier, qty, "abonnement", invoice["id"], invoice.get("amount_paid"))
+    if user.credit_sub_id and user.credit_sub_id == _subscription_of_invoice(invoice):
+        user.credit_sub_amount = invoice.get("amount_paid")
+        if user.past_due_since and user.credit_sub_status != "past_due":
+            user.past_due_since = None
+    return granted
+
+
+def _invoice_sub_meta(invoice: dict) -> dict:
+    """Métadonnées de l'abonnement copiées sur la facture (selon la version de l'API Stripe)."""
+    parent = invoice.get("parent") or {}
+    details = parent.get("subscription_details") or invoice.get("subscription_details") or {}
+    return details.get("metadata") or {}
+
+
+def _record_redemption(db: Session, user: User, meta: dict, ref: str, tier: str, recurring: bool) -> None:
+    promo_id = meta.get("promo_id")
+    if not (promo_id and str(promo_id).isdigit()):
+        return
+    promo = db.get(PromoCode, int(promo_id))
+    if promo is None:
+        return
+    exists = db.scalar(select(PromoRedemption.id).where(
+        PromoRedemption.promo_id == promo.id, PromoRedemption.user_id == user.id,
+        PromoRedemption.stripe_ref == ref))
+    if exists:
+        return
+    db.add(PromoRedemption(promo_id=promo.id, user_id=user.id, plan=tier, stripe_ref=ref, free_applied=True))
+    if recurring and promo.kind == "percent":
+        user.active_promo_id = promo.id  # un seul code à la fois tant qu'il court sur l'abonnement
+
+
+def _on_credits_checkout(db: Session, user: User, obj: dict, meta: dict) -> None:
+    parsed = _credit_meta(meta)
+    if parsed is None:
+        log.warning("achat de la boutique illisible : %s", obj.get("id"))
+        return
+    tier, qty = parsed
+    if obj.get("mode") == "payment":
+        if obj.get("payment_status") != "paid":
+            return
+        grant_credits(db, user, tier, qty, "achat", obj["id"], obj.get("amount_total"))
+        _record_redemption(db, user, meta, obj["id"], tier, recurring=False)
+        return
+    sub_ref = obj.get("subscription")
+    if obj.get("mode") != "subscription" or not sub_ref:
+        return
+    sub_id = sub_ref if isinstance(sub_ref, str) else sub_ref.get("id")
+    sub = client(db).v1.subscriptions.retrieve(sub_id, {"expand": ["latest_invoice"]}).to_dict()
+    sync_credit_subscription(db, user, sub)
+    invoice = sub.get("latest_invoice")
+    if isinstance(invoice, dict):
+        _grant_for_invoice(db, user, invoice, sub.get("metadata") or meta)
+    _record_redemption(db, user, meta, obj["id"], tier, recurring=True)
+    _cancel_other_credit_subs(db, user, sub_id)
 
 
 def _user_for(db: Session, customer_id: str | None, user_id: str | None = None) -> User | None:
@@ -553,18 +668,10 @@ def _on_checkout(db: Session, obj: dict) -> None:
     if obj.get("mode") == "payment" and meta.get("kind") == "donation":
         _record_donation(db, user, obj)
         return
-    if obj.get("mode") == "payment" and meta.get("kind") == "pack":
-        if obj.get("payment_status") != "paid" or meta.get("pack") not in PACKS:
-            return
-        if db.scalar(select(PackPurchase.id).where(PackPurchase.stripe_session_id == obj["id"])):
-            return
-        pack = PACKS[meta["pack"]]
-        db.add(PackPurchase(user_id=user.id, kind=pack.key, credits_total=pack.credits,
-                            expires_at=utcnow() + timedelta(days=round(pack.valid_months * 30.44)),
-                            stripe_session_id=obj["id"]))
-        user.ever_paid = True
+    if meta.get("kind") == "credits":
+        _on_credits_checkout(db, user, obj, meta)
         return
-    if obj.get("mode") == "subscription" and obj.get("subscription"):
+    if obj.get("mode") == "subscription" and obj.get("subscription") and meta.get("kind") == "plan":
         sub = client(db).v1.subscriptions.retrieve(obj["subscription"]).to_dict()
         sync_subscription(db, user, sub)
         promo_id = meta.get("promo_id")
@@ -590,6 +697,16 @@ def _on_invoice_paid(db: Session, invoice: dict) -> None:
         user.ever_paid = True
     sub_id = _subscription_of_invoice(invoice)
     if not sub_id:
+        return
+    meta = _invoice_sub_meta(invoice)
+    if meta.get("kind") != "credits" and sub_id != user.stripe_subscription_id:
+        try:  # facture sans les métadonnées : on les lit sur l'abonnement
+            meta = client(db).v1.subscriptions.retrieve(sub_id).to_dict().get("metadata") or {}
+        except StripeError as exc:
+            log.warning("abonnement de la facture illisible : %s", exc)
+            meta = {}
+    if meta.get("kind") == "credits":
+        _grant_for_invoice(db, user, invoice, meta)
         return
     if user.past_due_since and user.stripe_subscription_id == sub_id:
         user.past_due_since = None
@@ -625,9 +742,14 @@ def handle_event(db: Session, payload: bytes, signature: str | None) -> str:
     if kind == "checkout.session.completed":
         _on_checkout(db, obj)
     elif kind.startswith("customer.subscription."):
-        user = _user_for(db, obj.get("customer"), (obj.get("metadata") or {}).get("user_id"))
-        if user is not None and (user.stripe_subscription_id in (None, obj.get("id"))
-                                 or kind == "customer.subscription.created"):
+        meta = obj.get("metadata") or {}
+        user = _user_for(db, obj.get("customer"), meta.get("user_id"))
+        if user is None:
+            pass
+        elif meta.get("kind") == "credits":
+            sync_credit_subscription(db, user, obj)
+        elif (user.stripe_subscription_id in (None, obj.get("id"))
+              or kind == "customer.subscription.created"):
             sync_subscription(db, user, obj)
     elif kind == "invoice.paid":
         _on_invoice_paid(db, obj)
@@ -649,6 +771,13 @@ def fulfill_session(db: Session, user: User, session_id: str) -> bool:
         return False
     if str(obj.get("client_reference_id")) != str(user.id) or obj.get("status") != "complete":
         return False
-    _on_checkout(db, obj)
-    db.commit()
+    try:
+        _on_checkout(db, obj)
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # déjà crédité par le webhook au même instant
+    except StripeError as exc:
+        db.rollback()
+        log.warning("retour de paiement non appliqué (le webhook le fera) : %s", exc)
+        return False
     return True

@@ -47,6 +47,17 @@ class User(Base):
     ever_paid: Mapped[bool] = mapped_column(Boolean, default=False)
     active_promo_id: Mapped[int | None] = mapped_column(Integer)  # code promo en cours (un seul à la fois)
 
+    # Abonnement de la boutique : N crédits d'une formule, achetés chaque jour, semaine ou mois.
+    # Les crédits déjà reçus restent au client après l'arrêt.
+    credit_sub_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    credit_sub_tier: Mapped[str | None] = mapped_column(String(12))      # standard | hd | premium
+    credit_sub_qty: Mapped[int | None] = mapped_column(Integer)
+    credit_sub_interval: Mapped[str | None] = mapped_column(String(8))   # day | week | month
+    credit_sub_status: Mapped[str | None] = mapped_column(String(20))
+    credit_sub_period_end: Mapped[datetime | None] = mapped_column(DateTime)  # prochain prélèvement
+    credit_sub_amount: Mapped[int | None] = mapped_column(Integer)       # dernier prélèvement payé (centimes)
+    credit_sub_since: Mapped[datetime | None] = mapped_column(DateTime)  # création (le plus récent l'emporte)
+
     # Forfait offert (partenaire) ou imposé par l'admin
     comp_plan: Mapped[str | None] = mapped_column(String(16))
     comp_until: Mapped[datetime | None] = mapped_column(DateTime)
@@ -217,15 +228,20 @@ class Episode(Base):
 
 
 class PackPurchase(Base):
+    """Crédits vidéo : un achat de la boutique, un prélèvement d'abonnement, ou un ancien pack."""
     __tablename__ = "pack_purchases"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(16))  # pack_hd | pack_premium
+    # achat (achat unique) | abonnement (un prélèvement) | pack_hd | pack_premium (anciens packs)
+    kind: Mapped[str] = mapped_column(String(16))
+    tier: Mapped[str | None] = mapped_column(String(12))  # formule des crédits (vide pour les anciens packs)
     credits_total: Mapped[int] = mapped_column(Integer, default=5)
     credits_used: Mapped[int] = mapped_column(Integer, default=0)
+    amount_cents: Mapped[int | None] = mapped_column(Integer)  # montant payé (TTC)
     purchased_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)  # crédits de la boutique : jamais (an 9999)
+    # Paiement Stripe qui a donné ces crédits (page de paiement ou facture) : jamais crédité deux fois
     stripe_session_id: Mapped[str | None] = mapped_column(String(100), unique=True)
 
 
@@ -252,7 +268,7 @@ class PromoCode(Base):
     percent: Mapped[int] = mapped_column(Integer, default=0)
     months: Mapped[int] = mapped_column(Integer, default=0)        # durée de la réduction en %
     forever: Mapped[bool] = mapped_column(Boolean, default=False)  # réduction à vie
-    plans: Mapped[str] = mapped_column(String(80), default="essentiel,createur,pro")
+    plans: Mapped[str] = mapped_column(String(80), default="standard,hd,premium")  # formules visées
     valid_from: Mapped[datetime | None] = mapped_column(DateTime)
     valid_until: Mapped[datetime | None] = mapped_column(DateTime)
     max_redemptions: Mapped[int | None] = mapped_column(Integer)

@@ -4,39 +4,46 @@
 {% block main %}
 <section class="wrap pad">
   <h1 class="center">{{ _("Tarifs") }}</h1>
-  <p class="lead center">{{ _("Plus le forfait est grand, plus tu gardes de vidéos et plus la qualité est belle.") }}</p>
+  <p class="lead center">{{ _("Tu paies seulement les vidéos que tu veux. Choisis ta formule, le nombre de vidéos, puis un achat unique ou un abonnement.") }}</p>
   <div class="plans">
-    {% for key in ['free'] + paid_plans|list %}{% set plan = plans[key] %}
-      <article class="plan{% if key == 'pro' %} plan-reco{% endif %}">
-        {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
-        <h2>{{ plan_name(key) }}</h2>
-        <p>{{ m.plan_price(plan) }}</p>
-        {{ m.trial_tag(trial_offer.get(key, 0)) }}
-        {{ m.plan_features(plan, tiers[plan.tier]) }}
-        <a class="btn{% if key != 'pro' %} btn-ghost{% endif %}" href="{{ ('/app/abonnement' if key != 'free' else '/app/nouvelle') if user else '/' ~ lang ~ '/inscription' }}">
-          {{ _("Commencer gratuitement") if key == 'free' else _("Choisir {plan}", plan=plan_name(key)) }}</a>
+    {% for t in formules %}{% set tier = tiers[t] %}
+      <article class="plan{% if t == 'hd' %} plan-reco{% endif %}">
+        {% if t == 'hd' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
+        <h2>{{ formule_name(t) }}</h2>
+        <p><span class="price">{{ eur(prices[t]) }}</span><span class="per">{{ _("par vidéo") }}</span></p>
+        {{ m.formule_features(t, tier) }}
+        <a class="btn{% if t != 'hd' %} btn-ghost{% endif %}" href="{{ '/app/boutique?tier=' ~ t if user else '/' ~ lang ~ '/inscription' }}">{{ _("Choisir {f}", f=formule_name(t)) }}</a>
       </article>
     {% endfor %}
   </div>
-  <p class="muted small">{{ _("Essai gratuit réservé à un premier abonnement, une seule fois par adresse e-mail. Ta carte est enregistrée au départ ; le premier paiement a lieu à la fin de l'essai, sauf si tu résilies avant.") }}</p>
+  <p class="muted small center">{{ _("Le prix d'une vidéo est le même en achat unique et en abonnement : seule la formule le change.") }}</p>
 
-  <h2 class="center pad-top">{{ _("Packs de vidéos") }}</h2>
-  <p class="center muted">{{ _("En plus de ton forfait, valables 12 mois.") }}</p>
+  <h2 class="center pad-top">{{ _("Achat unique ou abonnement") }}</h2>
   <div class="packs">
-    {% for key, pack in packs.items() %}
-      <article class="card">
-        <h3>{{ _("5 vidéos en 1080p") if pack.tier == 'hd' else _("5 vidéos premium") }}</h3>
-        <p><span class="price">{{ eur(pack.price_cents) }}</span></p>
-        <p class="muted small">{{ _("Sans filigrane, jusqu'à {s} secondes.", s=tiers[pack.tier].max_seconds) }}</p>
-      </article>
-    {% endfor %}
+    <article class="card">
+      <h3>{{ _("Achat unique") }}</h3>
+      <p class="muted">{{ _("Tu paies une fois le nombre de vidéos choisi (de 1 à {n}). Elles s'ajoutent à tes crédits, sans date limite. Quand elles sont utilisées, tu en rachètes si tu veux.", n=max_qty) }}</p>
+      <p class="small">{{ _("Exemple : 5 vidéos {f} = {amount}, payés une seule fois.", f=formule_name('standard'), amount=eur(prices['standard'] * 5)) }}</p>
+    </article>
+    <article class="card">
+      <h3>{{ _("Abonnement") }}</h3>
+      <p class="muted">{{ _("Le même achat revient automatiquement chaque jour, chaque semaine ou chaque mois. À chaque prélèvement, les vidéos s'ajoutent à celles qu'il te reste.") }}</p>
+      <p class="small">{{ _("Exemple : 10 vidéos {f} par semaine = {amount} prélevés chaque semaine, et 10 crédits en plus à chaque fois.", f=formule_name('hd'), amount=eur(prices['hd'] * 10)) }}</p>
+      <p class="small">{{ _("Sans engagement : tu arrêtes quand tu veux, en 2 clics. Plus aucun prélèvement, et tes crédits restent utilisables.") }}</p>
+    </article>
+  </div>
+
+  <div class="card notes">
+    <h3>{{ _("Gratuit pour essayer") }}</h3>
+    <p class="muted">{{ _("Chaque mois, une vidéo offerte : 720p, jusqu'à {s} secondes, avec le filigrane « Fait avec SagaStory ». Elle reste dans ton espace 7 jours.", s=tiers[free.tier].max_seconds) }}</p>
+    <a class="btn btn-ghost btn-sm" href="{{ '/app/nouvelle' if user else '/' ~ lang ~ '/inscription' }}">{{ _("Commencer gratuitement") }}</a>
   </div>
 
   <div class="card notes">
     <ul>
-      <li>{{ _("Une suite compte pour 1 vidéo.") }}</li>
-      <li>{{ _("Une fabrication qui échoue ou une idée refusée ne compte pas.") }}</li>
-      <li>{{ _("Sans engagement : tu résilies en 3 clics depuis ton espace.") }}</li>
+      <li>{{ _("1 crédit = 1 vidéo. Une suite d'épisode compte pour 1 vidéo.") }}</li>
+      <li>{{ _("Une fabrication qui échoue ou une idée refusée ne compte pas : le crédit t'est rendu.") }}</li>
+      <li>{{ _("Après ton premier achat, ton espace garde jusqu'à {n} vidéos.", n=storage) }}</li>
       <li>{{ _("Prix TTC, payés par carte avec Stripe. Rien n'est illimité.") }}</li>
     </ul>
   </div>

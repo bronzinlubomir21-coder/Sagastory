@@ -46,8 +46,8 @@ def test_admin_lifts_limits_only_for_pro(client):
         res = account.reserve(s, user)
         assert res is not None and res.source == "plan" and res.tier == "premium"
 
-        # Le client le voit sur sa page Abonnement.
-        assert "sans limite" in client.get("/app/abonnement").text
+        # Le client le voit dans la Boutique.
+        assert "sans limite" in client.get("/app/boutique").text
 
         # Fin du Pro : les limites normales reviennent d'elles-mêmes.
         user.sub_status = "canceled"

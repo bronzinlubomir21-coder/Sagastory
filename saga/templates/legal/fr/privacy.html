@@ -12,13 +12,13 @@
     <tr><td>Compte entreprise : raison sociale, SIRET, numéro de TVA, adresse</td><td>Établir les factures au nom de l'entreprise</td><td>Jusqu'à la suppression du compte (les factures émises sont gardées 10 ans)</td></tr>
     <tr><td>Date de naissance</td><td>Vérifier l'âge minimum ({{ info.min_age }} ans)</td><td>Jusqu'à la suppression du compte</td></tr>
     <tr><td>Numéro de téléphone (facultatif)</td><td>Te joindre au sujet de ton compte ou d'un paiement</td><td>Jusqu'à la suppression du compte ; tu peux l'effacer à tout moment dans Compte</td></tr>
-    <tr><td>Idées, scripts, mini-résumés, vidéos</td><td>Fabriquer les vidéos et leurs suites</td><td>Gratuit : 7 jours ; payant : pendant l'abonnement puis 30 jours</td></tr>
+    <tr><td>Idées, scripts, mini-résumés, vidéos</td><td>Fabriquer les vidéos et leurs suites</td><td>Vidéo gratuite : 7 jours ; vidéo payée avec un crédit : tant que le compte existe ; forfait offert : pendant l'offre puis 30 jours</td></tr>
     <tr><td>Forfait, paiements, factures, dons</td><td>Facturer, comme la loi l'impose</td><td>10 ans</td></tr>
     <tr><td>Carte bancaire</td><td>Payer</td><td>Gérée par Stripe seul, jamais vue par SagaStory</td></tr>
     <tr><td>Empreinte de l'adresse IP, journaux</td><td>Sécurité et lutte contre les abus</td><td>12 mois</td></tr>
     <tr><td>Idées refusées par la modération</td><td>Vérifier que la modération est juste</td><td>90 jours</td></tr>
     <tr><td>Numéro client, code promo personnel</td><td>Programme partenaires</td><td>Durée du partenariat, puis 3 ans</td></tr>
-    <tr><td>Empreinte chiffrée de l'adresse e-mail (pas l'adresse elle-même), numéro client, date de l'essai gratuit</td><td>Redonner le même numéro client si tu recrées un compte, et n'offrir l'essai gratuit qu'une fois</td><td>3 ans après la suppression du compte</td></tr>
+    <tr><td>Empreinte chiffrée de l'adresse e-mail (pas l'adresse elle-même), numéro client</td><td>Redonner le même numéro client (et l'accès à tes anciennes factures) si tu recrées un compte</td><td>3 ans après la suppression du compte</td></tr>
     <tr><td>Adresse e-mail d'une personne invitée avant l'ouverture du site</td><td>Lui envoyer le lien d'inscription et vérifier qu'elle s'inscrit avec cette adresse</td><td>30 jours après l'inscription ou la fin de validité du lien (60 jours au plus)</td></tr>
     <tr><td>Projet partagé entre l'admin et un partenaire (quel projet, avec qui, depuis quand)</td><td>Permettre à la personne choisie de regarder et télécharger les vidéos du projet, sans copie</td><td>Jusqu'à l'arrêt du partage ou la suppression du projet</td></tr>
     <tr><td>Ma voix (option, personnes majeures) : phrases lues au micro, extrait de référence, phrase d'accord lue et sa date</td><td>Faire parler ta voix dans tes propres vidéos, et seulement les tiennes ; garder la preuve de ton accord. L'extrait est transmis à fal.ai (États-Unis) le temps de fabriquer la voix. Ta voix ne sert pas à t'identifier</td><td>Jusqu'à ce que tu supprimes ta voix (Compte ▸ Ma voix) ou ton compte : effacement immédiat. Un enregistrement commencé puis abandonné est effacé après 7 jours</td></tr>
@@ -26,7 +26,7 @@
   </tbody>
 </table>
 <h2>Bases légales</h2>
-<p>Le contrat, pour le compte, les vidéos et le programme partenaires ; l'obligation légale, pour les factures ; ton consentement, pour « Ma voix » (retirable à tout moment en supprimant ta voix) ; l'intérêt légitime, pour la sécurité, la lutte contre les abus de l'essai gratuit, la modération et les réponses aux messages.</p>
+<p>Le contrat, pour le compte, les vidéos et le programme partenaires ; l'obligation légale, pour les factures ; ton consentement, pour « Ma voix » (retirable à tout moment en supprimant ta voix) ; l'intérêt légitime, pour la sécurité, la modération et les réponses aux messages.</p>
 <h2>Destinataires</h2>
 <p>Fournisseurs d'intelligence artificielle pour le texte, l'image et la voix ({{ info.legal_ai_providers }}) ; Stripe pour le paiement ; {{ v('legal_host', "hébergeur") }} pour l'hébergement ; {{ info.legal_email_provider }}. Ces prestataires agissent pour le compte de SagaStory. Les fournisseurs situés hors de l'Union européenne sont encadrés par les garanties prévues par le RGPD (clauses contractuelles types ou décision d'adéquation) et n'entraînent pas leurs modèles d'IA avec ces données. Aucune donnée n'est revendue.</p>
 <h2>Tes droits</h2>

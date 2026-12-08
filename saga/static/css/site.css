@@ -222,8 +222,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .form:has(input[name=kind][value=report]:checked) label.only-report { display: grid; }
 .form:has(input[name=kind][value=report]:checked) label.check.only-report { display: flex; }
 .form:has(input[name=kind][value=gdpr]:checked) .only-gdpr { display: block; }
-.code-form:has(option[value=free_months]:checked) .only-percent { display: none; }
-.code-form:has(option[value=percent]:checked) .only-free { display: none; }
 .partner-form:has(option[value=normal]:checked) .end-percent,
 .partner-form:has(option[value=normal]:checked) .end-months,
 .partner-form:has(option[value=extend]:checked) .end-percent,
@@ -550,7 +548,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 /* Format de l'histoire : série ou vidéo seule */
 .formats { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .7rem .8rem .8rem; margin: 0; display: grid; gap: .55rem; }
 .formats legend { font-weight: 600; padding: 0 .3rem; font-size: .95rem; }
-.format { display: flex; flex-direction: row; gap: .7rem; align-items: flex-start; font-weight: 400; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.format, .form .format { display: flex; flex-direction: row; gap: .7rem; align-items: flex-start; font-weight: 400; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
 .format:has(input:checked) { border-color: rgba(245, 180, 58, .6); background: rgba(245, 180, 58, .06); }
 .format input { accent-color: var(--accent); margin-top: .2rem; }
 .format span { display: flex; flex-direction: column; gap: .15rem; }
@@ -582,3 +580,27 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .take-state { font-size: .9rem; color: var(--muted); }
 .take-state.is-bad { color: var(--danger, #e5484d); }
 .btn.is-recording { background: var(--danger, #e5484d); border-color: var(--danger, #e5484d); color: #fff; }
+
+/* Boutique */
+.shop { gap: 1.1rem; }
+.fcard > span { flex: 1; }
+.format .fcard-head { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
+.format .fcard-price { display: inline-block; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fcard-price small { color: var(--muted); font-weight: 400; }
+.stepper { display: flex; align-items: stretch; gap: .5rem; max-width: 16rem; }
+.stepper .btn { min-width: 3rem; font-size: 1.3rem; line-height: 1; padding: .5rem .8rem; }
+.stepper input { text-align: center; font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 0; flex: 1; }
+.shop-every { margin-top: .2rem; }
+.shop-every-title { flex-basis: 100%; font-weight: 600; font-size: .95rem; }
+@supports selector(:has(*)) {
+  .shop-every { display: none; }
+  .shop:has(input[name=mode][value=abonnement]:checked) .shop-every { display: flex; }
+}
+.shop-total { margin: 0; padding: .9rem 1rem; border: 1px solid rgba(245, 180, 58, .45); border-radius: var(--radius-sm); background: rgba(245, 180, 58, .06); }
+.shop-total strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.wallet-list { list-style: none; padding: 0; margin: .2rem 0 .8rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.wallet-list li { display: grid; gap: .1rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-2); }
+.wallet-list span { color: var(--muted); font-size: .88rem; }
+.wallet-list strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.credits-line { display: flex; flex-wrap: wrap; gap: .2rem .6rem; font-size: 1.05rem !important; }
+.use-pick { display: grid; gap: .3rem; margin: 0 0 1rem; font-weight: 600; }

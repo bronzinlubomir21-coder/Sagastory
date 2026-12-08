@@ -1,4 +1,4 @@
-"""Forfait en cours, quota du mois, packs et espace de stockage d'un client."""
+"""Forfait en cours, vidéo gratuite du mois, crédits de la boutique et espace de stockage d'un client."""
 from __future__ import annotations
 
 import secrets
@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from ..db import utcnow
 from ..models import Episode, PackPurchase, User, VideoUsage
-from ..plans import PACKS, PLANS, Plan, best_tier, trial_videos
+from ..plans import FORMULES, PACKS, PAID_STORAGE, PLANS, TIER_RANK, TIERS, Plan
 
 ACTIVE_SUB = ("active", "trialing", "past_due")
+# Crédits de la boutique : ils n'expirent pas (la colonne exige une date).
+NEVER = datetime(9999, 12, 31)
 
 
 def new_customer_no(db: Session) -> str:
@@ -56,14 +58,6 @@ def used_plan_videos(db: Session, user: User, now: datetime | None = None) -> in
         VideoUsage.source == "plan", VideoUsage.created_at >= start)) or 0
 
 
-def in_free_trial(user: User, now: datetime | None = None) -> bool:
-    """Essai gratuit d'un 1er abonnement (pas la gratuité d'un partenaire, qui a son propre forfait offert)."""
-    now = now or utcnow()
-    if user.sub_status != "trialing" or not user.sub_plan:
-        return False
-    return not (user.comp_plan and (user.comp_until is None or user.comp_until > now))
-
-
 UNLIMITED_PLAN = "pro"
 
 
@@ -73,13 +67,10 @@ def is_unlimited(user: User, now: datetime | None = None) -> bool:
 
 
 def plan_allowance(user: User, now: datetime | None = None) -> int | None:
-    """Vidéos de la période : le quota du mois, ou la part de l'essai gratuit (None = sans limite)."""
-    key = effective_plan_key(user, now)
-    plan = PLANS[key]
+    """Vidéos de la période : le quota du mois (None = sans limite)."""
+    plan = effective_plan(user, now)
     if plan.monthly_videos is None or is_unlimited(user, now):
         return None
-    if key == user.sub_plan and in_free_trial(user, now):
-        return trial_videos(key)
     return plan.monthly_videos
 
 
@@ -94,12 +85,33 @@ def usable_packs(db: Session, user: User, now: datetime | None = None) -> list[P
     now = now or utcnow()
     rows = db.scalars(select(PackPurchase).where(
         PackPurchase.user_id == user.id, PackPurchase.expires_at > now,
-        PackPurchase.credits_used < PackPurchase.credits_total).order_by(PackPurchase.expires_at)).all()
+        PackPurchase.credits_used < PackPurchase.credits_total)
+        .order_by(PackPurchase.expires_at, PackPurchase.purchased_at, PackPurchase.id)).all()
     return list(rows)
 
 
 def pack_credits(db: Session, user: User, now: datetime | None = None) -> int:
     return sum(p.credits_total - p.credits_used for p in usable_packs(db, user, now))
+
+
+def credit_tier(pack: PackPurchase) -> str:
+    """Formule des crédits : celle de l'achat, ou celle d'un ancien pack."""
+    if pack.tier in TIERS:
+        return pack.tier
+    legacy = PACKS.get(pack.kind)
+    return legacy.tier if legacy else "standard"
+
+
+def credits_by_tier(db: Session, user: User, now: datetime | None = None) -> dict[str, int]:
+    out = {t: 0 for t in FORMULES}
+    for p in usable_packs(db, user, now):
+        out[credit_tier(p)] += p.credits_total - p.credits_used
+    return out
+
+
+def has_credit_sub(user: User) -> bool:
+    """Abonnement de la boutique en cours (prélèvements automatiques)."""
+    return bool(user.credit_sub_id and user.credit_sub_status in ACTIVE_SUB)
 
 
 def stored_episodes(db: Session, user: User) -> list[Episode]:
@@ -111,9 +123,13 @@ def stored_episodes(db: Session, user: User) -> list[Episode]:
 
 
 def storage_limit(user: User, now: datetime | None = None) -> int | None:
+    """Vidéos gardées : celles du forfait, et au moins 50 pour un client qui a déjà payé des vidéos."""
     if is_unlimited(user, now):
         return None
-    return effective_plan(user, now).stored_videos
+    limit = effective_plan(user, now).stored_videos
+    if limit is not None and user.ever_paid:
+        limit = max(limit, PAID_STORAGE)
+    return limit
 
 
 def storage_full(db: Session, user: User, now: datetime | None = None) -> bool:
@@ -129,21 +145,82 @@ class Reservation:
     pack: PackPurchase | None = None
 
 
-def reserve(db: Session, user: User, admin_tier: str | None = None,
-            now: datetime | None = None) -> Reservation | None:
-    """Réserve une vidéo du quota (forfait d'abord, puis pack). None si plus rien."""
+@dataclass(frozen=True)
+class Choice:
+    """Une façon de payer la prochaine vidéo : la vidéo du forfait, ou un crédit d'une formule."""
+    key: str               # plan | standard | hd | premium
+    tier: str
+    count: int | None      # vidéos disponibles (None : sans limite)
+    watermark: bool
+
+    @property
+    def is_credit(self) -> bool:
+        return self.key != "plan"
+
+
+def choices(db: Session, user: User, now: datetime | None = None) -> list[Choice]:
+    """Ce que le client peut utiliser maintenant : la vidéo du forfait, puis ses crédits (Pro d'abord)."""
+    plan = effective_plan(user, now)
+    if plan.key == "admin":
+        return []
+    out = []
+    remaining = remaining_plan_videos(db, user, now)
+    if remaining is None or remaining > 0:
+        out.append(Choice("plan", plan.tier, remaining, plan.watermark))
+    credits = credits_by_tier(db, user, now)
+    for tier in reversed(FORMULES):
+        if credits[tier] > 0:
+            out.append(Choice(tier, tier, credits[tier], False))
+    return out
+
+
+def default_choice(options: list[Choice], prefer: str | None = None) -> Choice | None:
+    """Par défaut : la meilleure qualité disponible. La vidéo gratuite (avec filigrane) passe après
+    les crédits ; un forfait offert sans filigrane passe avant les crédits de même qualité ou moins.
+    Avec « prefer » (formule de l'épisode précédent), on garde si possible la même formule."""
+    if not options:
+        return None
+    if prefer:
+        for c in options:
+            if c.is_credit and c.key == prefer:
+                return c
+        for c in options:
+            if not c.is_credit and c.tier == prefer:
+                return c
+    plan = next((c for c in options if not c.is_credit), None)
+    credits = [c for c in options if c.is_credit]
+    best = max(credits, key=lambda c: TIER_RANK[c.tier]) if credits else None
+    if plan is not None and (best is None or (not plan.watermark and TIER_RANK[plan.tier] >= TIER_RANK[best.tier])):
+        return plan
+    return best or plan
+
+
+def _take_credit(db: Session, user: User, tier: str, now: datetime | None = None) -> PackPurchase | None:
+    """Prend un crédit de la formule : d'abord ceux qui expirent (anciens packs), puis les plus anciens."""
+    for pack in usable_packs(db, user, now):
+        if credit_tier(pack) == tier:
+            pack.credits_used += 1
+            return pack
+    return None
+
+
+def reserve(db: Session, user: User, admin_tier: str | None = None, now: datetime | None = None,
+            use: str | None = None, prefer: str | None = None) -> Reservation | None:
+    """Réserve une vidéo : la vidéo du forfait (« plan ») ou un crédit d'une formule (« use »).
+    Sans choix, prend le choix par défaut. None s'il ne reste rien (ou si le choix n'est plus possible)."""
     plan = effective_plan(user, now)
     if plan.key == "admin":
         return Reservation("admin", admin_tier or "premium", False)
-    remaining = remaining_plan_videos(db, user, now)
-    if remaining is None or remaining > 0:
+    options = choices(db, user, now)
+    picked = next((c for c in options if c.key == use), None) if use else default_choice(options, prefer)
+    if picked is None:
+        return None
+    if not picked.is_credit:
         return Reservation("plan", plan.tier, plan.watermark)
-    packs = usable_packs(db, user, now)
-    if packs:
-        pack = packs[0]
-        pack.credits_used += 1
-        return Reservation("pack", best_tier(plan.tier, PACKS[pack.kind].tier), False, pack)
-    return None
+    pack = _take_credit(db, user, picked.tier, now)
+    if pack is None:
+        return None
+    return Reservation("pack", picked.tier, False, pack)
 
 
 def refund(db: Session, episode: Episode) -> None:

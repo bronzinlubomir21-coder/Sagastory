@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..emails import send_email
 from ..i18n import translate
-from ..models import Donation, Episode, StoryShare, User
-from . import billing, myvoice, registry, stories
+from ..models import Donation, Episode, PackPurchase, StoryShare, User
+from . import account, billing, myvoice, registry, stories
 
 
 def _voice_export(db: Session, user: User) -> dict | None:
@@ -46,7 +46,15 @@ def export_data(db: Session, user: User) -> str:
                            "adresse": user.address_line, "code_postal": user.postal_code, "ville": user.city,
                            "pays": user.country} if user.is_business else None,
             "forfait_offert_jusqu_au": user.comp_until.isoformat() if user.comp_until else None,
+            "abonnement_boutique": {"formule": user.credit_sub_tier, "videos_par_prelevement": user.credit_sub_qty,
+                                    "frequence": user.credit_sub_interval, "statut": user.credit_sub_status,
+                                    } if user.credit_sub_id else None,
         },
+        "credits": [{"origine": p.kind, "formule": account.credit_tier(p), "videos": p.credits_total,
+                     "utilisees": p.credits_used, "montant_centimes": p.amount_cents,
+                     "achete_le": p.purchased_at.isoformat() if p.purchased_at else None}
+                    for p in db.scalars(select(PackPurchase).where(PackPurchase.user_id == user.id)
+                                        .order_by(PackPurchase.purchased_at)).all()],
         "histoires": [
             {"titre": s.title, "genre": s.genre, "langue": s.language, "voix": s.voice,
              "mini_resume": s.summary, "creee_le": s.created_at.isoformat() if s.created_at else None}
@@ -77,7 +85,7 @@ def export_data(db: Session, user: User) -> str:
             for d in db.scalars(select(Donation).where(Donation.user_id == user.id)
                                 .order_by(Donation.created_at)).all()
         ],
-        "note": "Les vidéos se téléchargent depuis « Mes histoires ». Les factures sont disponibles dans « Abonnement ».",
+        "note": "Les vidéos se téléchargent depuis « Mes histoires ». Les factures sont disponibles dans « Boutique ».",
     }
     return json.dumps(data, ensure_ascii=False, indent=2)
 
@@ -86,6 +94,7 @@ def delete_account(db: Session, user: User, actor: str) -> None:
     """Arrête l'abonnement, efface les fichiers puis le compte. Irréversible."""
     lang, email, number = user.lang, user.email, user.customer_no
     billing.cancel_now(db, user)
+    billing.end_credit_subscription(db, user)  # plus aucun prélèvement de la boutique
     registry.on_delete(db, user)  # empreinte de l'adresse seulement : numéro client et essai déjà utilisé
     stories.delete_user_files(user.id)
     myvoice.delete_files(user.id)  # la voix enregistrée, s'il y en a une

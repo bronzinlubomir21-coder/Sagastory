@@ -63,7 +63,7 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     "indexing_enabled": ("0", False, None),
     # Site fermé : le public voit « Bientôt disponible », l'admin voit tout
     "site_public": ("0", False, None),
-    # Paiement (« 0 » : nouveaux paiements en pause, les abonnements en cours continuent)
+    # Paiement (« 0 » : nouveaux achats en pause, les abonnements en cours continuent)
     "payments_enabled": ("1", False, None),
     "stripe_secret_key": ("", True, "stripe_secret_key"),
     "stripe_webhook_secret": ("", True, "stripe_webhook_secret"),
@@ -73,6 +73,13 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     "stripe_price_pack_hd": ("", False, None),
     "stripe_price_pack_premium": ("", False, None),
     "stripe_portal_config": ("", False, None),
+    # Boutique : prix d'une vidéo par formule (euros TTC), produits Stripe créés au premier achat
+    "shop_price_standard": ("6", False, None),
+    "shop_price_hd": ("8", False, None),
+    "shop_price_premium": ("9", False, None),
+    "stripe_product_standard": ("", False, None),
+    "stripe_product_hd": ("", False, None),
+    "stripe_product_premium": ("", False, None),
     # E-mail
     "smtp_host": ("smtp.hostinger.com", False, None),
     "smtp_port": ("465", False, None),

@@ -1,9 +1,9 @@
 """Tâches automatiques, toutes les 10 minutes (conteneur « scheduler »).
 
-- effacement des vidéos à la date prévue (Gratuit : 7 jours ; après un
-  abonnement : 30 jours pour les vidéos en trop) ;
+- effacement des vidéos à la date prévue (vidéo gratuite : 7 jours ; vidéos en
+  trop dans l'espace : 30 jours ; les vidéos payées avec des crédits restent) ;
 - fabrications bloquées marquées en échec (et rendues au quota) ;
-- impayé depuis plus de 7 jours : retour en Gratuit ;
+- impayé depuis plus de 7 jours : abonnement arrêté (crédits déjà payés gardés) ;
 - partenaires : rappel 7 jours avant la fin, puis fin de la période offerte ;
 - « Ma voix » commencée puis abandonnée depuis 7 jours : enregistrements effacés ;
 - purge des données dont la durée de conservation est passée.
@@ -18,6 +18,7 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from . import audit
 from .config import get_settings
 from .db import create_all, new_session, utcnow
 from .models import (AuditLog, ContactMessage, EmailToken, Episode, ModerationEvent, OutboxEmail,
@@ -49,29 +50,32 @@ def expire_videos(db: Session) -> int:
 
 
 def enforce_storage(db: Session) -> int:
-    """Applique l'espace du forfait en cours, avec 30 jours de grâce après une baisse."""
+    """Espace de chaque client.
+
+    Vidéo gratuite du mois : effacée après 7 jours (30 jours après la fin d'un forfait offert).
+    Vidéos payées avec des crédits, et vidéos d'un forfait en cours : gardées sans date, dans la
+    limite de l'espace ; au-delà, les plus anciennes en trop sont effacées après 30 jours.
+    """
     now = utcnow()
     count = 0
     for user in db.scalars(select(User).where(User.role == "user")).all():
         plan = account.effective_plan(user, now)
         done = [e for e in account.stored_episodes(db, user) if e.status == "done"]
-        if plan.key == "free":
-            for ep in done:
-                if ep.expires_at is None:
-                    start = user.paid_ended_at or now
-                    days = GRACE_DAYS if ep.quota_source != "plan" or user.paid_ended_at else FREE_RETENTION_DAYS
-                    ep.expires_at = max(now + timedelta(hours=1), start + timedelta(days=days))
-            continue
-        for ep in done:  # forfait payant : les vidéos restent tant qu'il dure
-            if ep.expires_at is not None:
+        for ep in done:
+            if ep.quota_source == "pack" or plan.key != "free":
                 ep.expires_at = None
+            elif ep.expires_at is None:
+                start = user.paid_ended_at or now
+                days = GRACE_DAYS if user.paid_ended_at else FREE_RETENTION_DAYS
+                ep.expires_at = max(now + timedelta(hours=1), start + timedelta(days=days))
+        kept = [e for e in done if e.expires_at is None]
         limit = account.storage_limit(user, now)
-        if limit is None or len(done) <= limit:
+        if limit is None or len(kept) <= limit:
             user.paid_ended_at = None
             continue
         user.paid_ended_at = user.paid_ended_at or now
         if now - user.paid_ended_at >= timedelta(days=GRACE_DAYS):
-            for ep in sorted(done, key=lambda e: e.created_at)[:len(done) - limit]:
+            for ep in sorted(kept, key=lambda e: e.created_at)[:len(kept) - limit]:
                 stories.delete_episode(db, ep)
                 count += 1
             user.paid_ended_at = None
@@ -103,6 +107,10 @@ def end_unpaid(db: Session) -> int:
                                               User.past_due_since <= limit)).all():
         if user.sub_status == "past_due" and user.stripe_subscription_id:
             billing.cancel_now(db, user)
+            count += 1
+        if user.credit_sub_status == "past_due" and user.credit_sub_id:
+            billing.end_credit_subscription(db, user)  # les crédits déjà payés restent
+            audit.log(db, "système", "abonnement_arrete_impaye", user.customer_no)
             count += 1
         user.past_due_since = None
     db.commit()

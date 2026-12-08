@@ -31,7 +31,7 @@
         {% block nav %}
         {% if user %}
           <a href="/app"{% if path == '/app' %} aria-current="page"{% endif %}>{{ _("Mes histoires") }}</a>
-          <a href="/app/abonnement"{% if path.startswith('/app/abonnement') %} aria-current="page"{% endif %}>{{ _("Abonnement") }}</a>
+          <a href="/app/boutique"{% if path.startswith('/app/boutique') %} aria-current="page"{% endif %}>{{ _("Boutique") }}</a>
           <a href="/app/compte"{% if path.startswith('/app/compte') %} aria-current="page"{% endif %}>{{ _("Compte") }}</a>
           {% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}
           <a class="btn btn-sm" href="/app/nouvelle">{{ _("Nouvelle histoire") }}</a>

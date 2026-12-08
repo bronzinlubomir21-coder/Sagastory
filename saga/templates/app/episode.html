@@ -17,13 +17,13 @@
     <div class="notice notice-error">
       <h2>{{ _("Cette idée ne peut pas devenir une vidéo") }}</h2>
       <p>{{ ep.refusal_reason }}</p>
-      <p class="small">{{ _("Elle ne compte pas dans ton forfait.") }}</p>
+      <p class="small">{{ _("Elle ne compte pas : ta vidéo t'est rendue.") }}</p>
     </div>
     <p class="actions"><a class="btn" href="/app/nouvelle">{{ _("Essayer une autre idée") }}</a></p>
   {% elif ep.status == 'failed' %}
     <div class="notice notice-error">
       <h2>{{ _("La fabrication a échoué") }}</h2>
-      <p>{{ _("Désolé ! Elle ne compte pas dans ton forfait. Tu peux la relancer.") }}</p>
+      <p>{{ _("Désolé ! Elle ne compte pas : ta vidéo t'est rendue. Tu peux la relancer.") }}</p>
     </div>
     <form method="post" action="/app/episode/{{ ep.id }}/reessayer">{{ m.csrf_field() }}<button class="btn" type="submit">{{ _("Relancer la fabrication") }}</button></form>
   {% else %}
@@ -50,10 +50,18 @@
     {% elif can_continue %}
       <h2>{{ _("Choisis la suite") }}</h2>
       <p class="muted">{{ _("Chaque suite est un nouvel épisode et compte pour 1 vidéo. Tu peux aussi faire de n'importe quelle proposition la fin de l'histoire.") }}</p>
+      {% if uses|length > 1 %}
+        <label class="use-pick">{{ _("Payer la suite avec") }}
+          <select data-use-pick>{% for u in uses %}<option value="{{ u.key }}"{% if u.key == use_default %} selected{% endif %}>{{ u.label }} ({{ u.count }})</option>{% endfor %}</select></label>
+      {% elif uses %}
+        <p class="muted small">{{ _("La suite utilisera : {what} ({n}).", what=uses[0].label, n=uses[0].count) }}</p>
+      {% elif no_video %}
+        <p class="notice notice-warn">{{ _("Tu n'as plus de vidéo disponible pour la suite.") }} <a href="/app/boutique">{{ _("Ajouter des vidéos") }}</a></p>
+      {% endif %}
       <div class="sequels">
         {% for s in sequels %}
           <form method="post" action="/app/episode/{{ ep.id }}/suite" class="sequel">
-            {{ m.csrf_field() }}<input type="hidden" name="choice" value="{{ loop.index0 }}">
+            {{ m.csrf_field() }}<input type="hidden" name="choice" value="{{ loop.index0 }}"><input type="hidden" name="use" value="{{ use_default }}" data-use-field>
             <h3>{{ s.title }}</h3><p>{{ s.pitch }}</p>
             <div class="sequel-actions">
               <button class="btn btn-sm" type="submit">{{ _("Fabriquer cette suite") }}</button>
@@ -62,7 +70,7 @@
           </form>
         {% endfor %}
         <form method="post" action="/app/episode/{{ ep.id }}/suite" class="sequel sequel-end">
-          {{ m.csrf_field() }}<input type="hidden" name="choice" value="-1"><input type="hidden" name="end" value="1">
+          {{ m.csrf_field() }}<input type="hidden" name="choice" value="-1"><input type="hidden" name="end" value="1"><input type="hidden" name="use" value="{{ use_default }}" data-use-field>
           <h3>{{ _("Écrire la fin") }}</h3>
           <p>{{ _("Le prochain épisode termine l'histoire : l'intrigue se dénoue et les personnages trouvent leur fin.") }}</p>
           <label class="small">{{ _("Une envie pour la fin ? (facultatif)") }}

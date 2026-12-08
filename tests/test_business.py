@@ -63,7 +63,7 @@ def test_switch_account_to_business_and_back(client, monkeypatch):
 
     # Achat professionnel : la case de rétractation des particuliers est remplacée.
     monkeypatch.setattr(billing, "configured", lambda db=None: True)
-    recap = client.get("/app/abonnement/recap?plan=pro").text
+    recap = client.get("/app/boutique/recap?tier=premium&qty=2&mode=unique").text
     assert "besoins de mon entreprise" in recap and "droit de rétractation de 14 jours" not in recap
 
     r = client.post("/app/compte/entreprise", data={"csrf": csrf(client), "account_type": "person"},

@@ -36,14 +36,15 @@
     {% endif %}
   </div>
   <div class="card">
-    <h2>Forfait</h2>
+    <h2>Crédits et forfait</h2>
     <dl class="facts">
+      <dt>Crédits disponibles</dt><dd>{% for t in formules %}{{ formule_name(t) }} : <strong>{{ credits[t] }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}</dd>
+      <dt>Abonnement de la boutique</dt><dd>{% if c.credit_sub_id %}{{ c.credit_sub_qty }} × {{ formule_name(c.credit_sub_tier or 'standard') }} {{ each(c.credit_sub_interval or 'month') }} · {{ c.credit_sub_status }}{% if c.credit_sub_amount is not none %} · dernier prélèvement {{ eur(c.credit_sub_amount) }}{% endif %}{% if c.credit_sub_period_end %} · prochain le {{ date(c.credit_sub_period_end) }}{% endif %}{% else %}—{% endif %}</dd>
+      <dt>Client payant</dt><dd>{{ 'oui' if c.ever_paid else 'non' }}</dd>
       <dt>Forfait en cours</dt><dd><strong>{{ plan_name(plan_key) }}</strong></dd>
-      <dt>Abonnement Stripe</dt><dd>{{ plan_name(c.sub_plan) if c.sub_plan else '—' }} {{ c.sub_status or '' }}{% if c.sub_cancel_at_period_end %} (résilié){% endif %}</dd>
-      <dt>Fin de période</dt><dd>{{ date(c.sub_period_end) or '—' }}</dd>
-      <dt>Baisse prévue</dt><dd>{{ plan_name(c.pending_plan) if c.pending_plan else '—' }}</dd>
+      {% if c.sub_plan %}<dt>Ancien abonnement mensuel</dt><dd>{{ plan_name(c.sub_plan) }} {{ c.sub_status or '' }}{% if c.sub_cancel_at_period_end %} (résilié){% endif %} · fin de période {{ date(c.sub_period_end) or '—' }}</dd>{% endif %}
       <dt>Forfait offert</dt><dd>{% if c.comp_plan %}{{ plan_name(c.comp_plan) }} ({{ c.comp_reason }}){% if c.comp_until %} jusqu'au {{ date(c.comp_until) }}{% endif %}{% else %}—{% endif %}</dd>
-      <dt>Vidéos ce mois-ci</dt><dd>{{ used }} utilisée(s), {{ remaining if remaining is not none else '∞' }} restante(s)</dd>
+      <dt>Vidéos du forfait ce mois-ci</dt><dd>{{ used }} utilisée(s), {{ remaining if remaining is not none else '∞' }} restante(s)</dd>
       <dt>Vidéos gardées</dt><dd>{{ stored }} / {{ storage_limit if storage_limit is not none else '∞' }}</dd>
       <dt>Sans limite</dt><dd>{% if unlimited_now %}<strong>oui</strong> (vidéos et stockage illimités){% elif c.unlimited %}accordé, mais inactif : le client n'a plus le forfait Pro{% else %}non{% endif %}</dd>
     </dl>
@@ -82,8 +83,26 @@
 </div>
 
 {% if partner %}<p class="notice">Partenaire {{ 'actif' if partner.active else 'terminé' }} : {{ plan_name(partner.plan) }} offert jusqu'au {{ date(partner.free_until) }}, puis « {{ end_choices[partner.end_choice] }} ». <a href="/admin/partenaires">Partenaires</a></p>{% endif %}
-{% if packs %}<h2>Packs</h2><ul class="plain">{% for p in packs %}<li>{{ p.kind }} : {{ p.credits_used }}/{{ p.credits_total }} utilisées, jusqu'au {{ date(p.expires_at) }}</li>{% endfor %}</ul>{% endif %}
-{% if redemptions %}<h2>Codes promo utilisés</h2><ul class="plain">{% for r, code in redemptions %}<li>{{ code.code }} ({{ plan_name(r.plan) }}) le {{ date(r.created_at) }}</li>{% endfor %}</ul>{% endif %}
+{% if packs %}
+<h2>Achats de vidéos</h2>
+<table class="table">
+  <thead><tr><th>Date</th><th>Origine</th><th>Formule</th><th>Utilisées</th><th>Payé</th><th>Valable</th><th></th></tr></thead>
+  <tbody>
+  {% for p in packs %}{% set left = p.credits_total - p.credits_used %}
+    <tr><td>{{ date(p.purchased_at) }}</td>
+      <td>{{ {'achat': 'Achat unique', 'abonnement': 'Abonnement', 'pack_hd': 'Ancien pack', 'pack_premium': 'Ancien pack'}.get(p.kind, p.kind) }}</td>
+      <td>{{ formule_name(p.tier) if p.tier else ('HD' if p.kind == 'pack_hd' else 'Pro') }}</td>
+      <td>{{ p.credits_used }} / {{ p.credits_total }}</td>
+      <td>{{ eur(p.amount_cents) if p.amount_cents is not none else '—' }}</td>
+      <td>{{ 'sans date limite' if p.expires_at >= never else "jusqu'au " ~ date(p.expires_at) }}</td>
+      <td>{% if left > 0 %}<form method="post" action="/admin/clients/{{ c.id }}/credits/{{ p.id }}/retirer" class="form inline" data-confirm="Retirer les {{ left }} crédit(s) restant(s) de cet achat ? À faire seulement après un remboursement dans Stripe (rétractation).">
+        {{ m.csrf_field() }}<input type="hidden" name="confirm" value="1"><button class="btn btn-sm btn-ghost" type="submit">Retirer les {{ left }} restant(s)</button></form>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted small">Rétractation : rembourse d'abord le paiement dans Stripe, puis retire ici les crédits restants de cet achat.</p>
+{% endif %}
+{% if redemptions %}<h2>Codes promo utilisés</h2><ul class="plain">{% for r, code in redemptions %}<li>{{ code.code }} ({{ formule_name(r.plan) if r.plan in formules else plan_name(r.plan) }}) le {{ date(r.created_at) }}</li>{% endfor %}</ul>{% endif %}
 
 <h2>Vidéos</h2>
 <table class="table">

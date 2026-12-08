@@ -20,9 +20,9 @@ from ..models import (AuditLog, ContactMessage, CostEntry, Donation, Episode, In
 from ..pipeline import aivideo, costs
 from ..pipeline.providers import providers
 from ..pipeline.queue import enqueue_episode
-from ..plans import DEFAULT_VOICE, GENRES, PAID_PLANS, PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICES
+from ..plans import DEFAULT_VOICE, FORMULES, GENRES, PAID_PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICES
 from ..security import mask
-from ..services import account, billing, deletion, early, partners, promo, stories
+from ..services import account, billing, deletion, early, partners, promo, shop, stories
 from ..web import csrf_guard, redirect, render, require_admin
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(csrf_guard)])
@@ -37,6 +37,7 @@ SETTING_GROUPS = {
              "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "price_sfx_per_second",
              "price_clone_per_1k_chars",
              "spend_alert_eur"],
+    "boutique": ["shop_price_standard", "shop_price_hd", "shop_price_premium"],
     "site": ["enabled_genres", "min_age", "max_signups_per_ip", "indexing_enabled"],
     "mail": ["smtp_host", "smtp_port", "smtp_user", "mail_from", "contact_email"],
     "legal": ["legal_editor", "legal_address", "legal_registration", "legal_vat", "legal_phone",
@@ -54,7 +55,8 @@ NUMBERS = {"usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "p
            "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "price_sfx_per_second",
              "price_clone_per_1k_chars",
            "spend_alert_eur", "min_age",
-           "max_signups_per_ip", "smtp_port"}
+           "max_signups_per_ip", "smtp_port", "shop_price_standard", "shop_price_hd", "shop_price_premium"}
+SHOP_PRICES = ("shop_price_standard", "shop_price_hd", "shop_price_premium")
 
 
 def _date(value: str) -> datetime | None:
@@ -77,8 +79,8 @@ def checklist(db: Session) -> list[tuple[str, bool, str]]:
         ("Images (OpenAI ou fal.ai)", prov["image"] != "demo", "Réglages ▸ Clés et IA"),
         ("Voix (OpenAI)", prov["voice"] != "demo", "Réglages ▸ Clés"),
         ("E-mail (mot de passe SMTP)", cfg.is_set("smtp_password", db), "Réglages ▸ E-mail"),
-        ("Paiement Stripe initialisé", bool(cfg.get("stripe_price_pro", db) and cfg.is_set("stripe_webhook_secret", db)),
-         "Réglages ▸ Paiement"),
+        ("Paiement Stripe initialisé", bool(all(cfg.get(f"stripe_product_{t}", db) for t in FORMULES)
+                                             and cfg.is_set("stripe_webhook_secret", db)), "Réglages ▸ Paiement"),
         ("Identité légale complète", legal_ok, "Réglages ▸ Mentions légales"),
         ("Référencement Google", cfg.get_bool("indexing_enabled", db), "désactivé tant que le site n'est pas ouvert"),
         ("Site ouvert au public", cfg.get_bool("site_public", db), "bouton « Ouvrir le site au public » ci-dessus"),
@@ -173,17 +175,37 @@ def payments_switch(request: Request, action: str = Form(""), db: Session = Depe
     return redirect("/admin", "saved")
 
 
+PER_MONTH = {"day": 30, "week": 52 / 12, "month": 1}
+
+
+def monthly_amount(db: Session, user: User) -> int:
+    """Abonnement de la boutique ramené à un mois (dernier prélèvement payé, sinon prix actuel)."""
+    amount = user.credit_sub_amount
+    if amount is None:
+        amount = shop.unit_price(user.credit_sub_tier or "standard", db) * (user.credit_sub_qty or 0)
+    return round(amount * PER_MONTH.get(user.credit_sub_interval or "month", 1))
+
+
 @router.get("")
 def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     now = utcnow()
     today, month = costs.today_start(now), costs.month_start(now)
     users = db.scalars(select(User).where(User.role == "user")).all()
-    by_plan = {k: 0 for k in ("free", *PAID_PLANS)}
+    clients_stats = {"Sans achat": 0, "Clients payants (au moins un achat)": 0,
+                     "Avec un abonnement en cours": 0, "Forfait offert en cours": 0}
     mrr = 0
     for u in users:
-        by_plan[account.effective_plan_key(u, now)] += 1
-        if u.sub_plan and u.sub_status in ("active", "past_due"):
-            mrr += PLANS[u.sub_plan].price_cents
+        clients_stats["Clients payants (au moins un achat)" if u.ever_paid else "Sans achat"] += 1
+        if account.effective_plan_key(u, now) not in ("free", "admin"):
+            clients_stats["Forfait offert en cours"] += 1
+        if account.has_credit_sub(u):
+            clients_stats["Avec un abonnement en cours"] += 1
+            mrr += monthly_amount(db, u)
+    sales = db.execute(select(func.coalesce(func.sum(PackPurchase.amount_cents), 0),
+                              func.coalesce(func.sum(PackPurchase.credits_total), 0)).where(
+        PackPurchase.kind.in_(("achat", "abonnement")), PackPurchase.purchased_at >= month)).one()
+    credits_left = db.scalar(select(func.coalesce(func.sum(PackPurchase.credits_total - PackPurchase.credits_used), 0))
+                             .where(PackPurchase.expires_at > now)) or 0
     week = now - timedelta(days=7)
     ep_counts = dict(db.execute(select(Episode.status, func.count(Episode.id)).where(
         Episode.created_at >= week).group_by(Episode.status)).all())
@@ -200,7 +222,8 @@ def dashboard(request: Request, db: Session = Depends(get_db), admin: User = Dep
     return render(request, "admin/dashboard.html", donations_count=donations[0], donations_total=donations[1],
                   donations_month=donations_month, last_donations=last_donations, spent_today=costs.spent_since(db, today),
                   spent_month=costs.spent_since(db, month), alert=cfg.get_float("spend_alert_eur", db),
-                  series=series, series_max=max([v for _d, v in series] + [1]), by_plan=by_plan, mrr=mrr,
+                  series=series, series_max=max([v for _d, v in series] + [1]), clients_stats=clients_stats,
+                  mrr=mrr, sales_month=sales[0], credits_sold_month=sales[1], credits_left=credits_left,
                   ep_counts=ep_counts, in_progress=db.scalar(select(func.count(Episode.id)).where(
                       Episode.status.in_(("queued", "writing", "images", "voice", "rendering")))) or 0,
                   open_msgs=open_msgs, gdpr_due=gdpr_due, checks=checklist(db), prov=providers(db),
@@ -245,7 +268,8 @@ def client_detail(request: Request, user_id: int, db: Session = Depends(get_db),
     user = _client(db, user_id)
     eps = db.scalars(select(Episode).where(Episode.user_id == user.id).order_by(Episode.created_at.desc())
                      .limit(100)).all()
-    packs = db.scalars(select(PackPurchase).where(PackPurchase.user_id == user.id)).all()
+    packs = db.scalars(select(PackPurchase).where(PackPurchase.user_id == user.id)
+                       .order_by(PackPurchase.purchased_at.desc())).all()
     redemptions = db.execute(select(PromoRedemption, PromoCode).join(PromoCode).where(
         PromoRedemption.user_id == user.id)).all()
     partner = db.scalar(select(Partner).where(Partner.user_id == user.id))
@@ -255,7 +279,8 @@ def client_detail(request: Request, user_id: int, db: Session = Depends(get_db),
                   used=account.used_plan_videos(db, user), remaining=account.remaining_plan_videos(db, user),
                   spent=spent, paid_plans=PAID_PLANS, end_choices=partners.END_CHOICES,
                   unlimited_now=account.is_unlimited(user), storage_limit=account.storage_limit(user),
-                  stored=len(account.stored_episodes(db, user)), unlimited_plan=account.UNLIMITED_PLAN)
+                  stored=len(account.stored_episodes(db, user)), unlimited_plan=account.UNLIMITED_PLAN,
+                  credits=account.credits_by_tier(db, user), formules=FORMULES, never=account.NEVER)
 
 
 @router.post("/clients/{user_id}/forfait")
@@ -273,6 +298,24 @@ def set_comp_plan(request: Request, user_id: int, plan: str = Form(""), until: s
     audit.log(db, admin.email, "forfait_modifie", user.customer_no, forfait=plan or "aucun", jusqu_au=until or "")
     db.commit()
     return redirect(f"/admin/clients/{user_id}", "admin_ok")
+
+
+@router.post("/clients/{user_id}/credits/{pack_id}/retirer")
+def remove_credits(request: Request, user_id: int, pack_id: int, confirm: str = Form(""),
+                   db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Rétractation ou remboursement fait dans Stripe : les crédits restants de cet achat sont retirés."""
+    user = _client(db, user_id)
+    pack = db.get(PackPurchase, pack_id)
+    if pack is None or pack.user_id != user.id:
+        raise HTTPException(status_code=404)
+    left = pack.credits_total - pack.credits_used
+    if confirm != "1" or left <= 0:
+        return redirect(f"/admin/clients/{user.id}", "error")
+    pack.credits_used = pack.credits_total
+    audit.log(db, admin.email, "credits_retires", user.customer_no, nombre=left,
+              formule=account.credit_tier(pack), achat=pack.stripe_session_id or str(pack.id))
+    db.commit()
+    return redirect(f"/admin/clients/{user.id}", "admin_ok")
 
 
 @router.post("/clients/{user_id}/illimite")
@@ -401,7 +444,7 @@ def partner_action(request: Request, partner_id: int, action: str, months: int =
     if action == "prolonger" and 1 <= months <= 36:
         partners.extend(db, admin.email, partner, months)
     elif action == "terminer" and partner.active:
-        partners.end(db, admin.email, partner)
+        partners.end(db, admin.email, partner, by_admin=True)
     return redirect("/admin/partenaires", "admin_ok")
 
 
@@ -418,48 +461,41 @@ def _codes(db: Session):
 def codes_page(request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     rows, used = _codes(db)
     return render(request, "admin/codes.html", rows=rows, used=used, summary=promo.summary,
-                  paid_plans=PAID_PLANS, error=None, form={})
+                  formules=FORMULES, formules_of=promo.formules_of, error=None, form={})
 
 
 @router.post("/codes")
-def code_create(request: Request, code: str = Form(""), kind: str = Form("percent"), percent: int = Form(0),
-                months: int = Form(0), forever: str | None = Form(None), paid_months: int = Form(0),
-                free_months: int = Form(0), plans: list[str] = Form([]), valid_from: str = Form(""),
+def code_create(request: Request, code: str = Form(""), percent: int = Form(0), months: int = Form(0),
+                forever: str | None = Form(None), plans: list[str] = Form([]), valid_from: str = Form(""),
                 valid_until: str = Form(""), max_redemptions: str = Form(""), once: str | None = Form(None),
                 new_only: str | None = Form(None), db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     code = promo.normalize(code)
-    form = {"code": code, "kind": kind, "percent": percent, "months": months, "forever": forever,
-            "paid_months": paid_months, "free_months": free_months, "plans": plans, "valid_from": valid_from,
-            "valid_until": valid_until, "max_redemptions": max_redemptions, "once": once, "new_only": new_only}
-    plans = [p for p in plans if p in PAID_PLANS]
+    form = {"code": code, "percent": percent, "months": months, "forever": forever, "plans": plans,
+            "valid_from": valid_from, "valid_until": valid_until, "max_redemptions": max_redemptions,
+            "once": once, "new_only": new_only}
+    plans = [p for p in FORMULES if p in plans]
     error = None
     if not promo.CODE_RE.match(code):
         error = "Le code doit faire 3 à 40 caractères : lettres, chiffres, tirets."
     elif db.scalar(select(PromoCode.id).where(PromoCode.code == code)):
         error = "Ce code existe déjà."
-    elif kind not in ("percent", "free_months"):
-        error = "Type de code inconnu."
-    elif kind == "percent" and not (1 <= percent <= 100 and (forever or 1 <= months <= 36)):
+    elif not (1 <= percent <= 100 and (forever or 1 <= months <= 36)):
         error = "Réduction : un pourcentage de 1 à 100, pendant 1 à 36 mois (ou à vie)."
-    elif kind == "free_months" and not (1 <= free_months <= 12 and 0 <= paid_months <= 12):
-        error = "Mois offerts : 1 à 12 mois offerts, après 0 à 12 mois payés."
     elif not plans:
-        error = "Choisis au moins un forfait."
+        error = "Choisis au moins une formule."
     elif max_redemptions.strip() and not max_redemptions.strip().isdigit():
         error = "Le nombre maximum d'utilisations doit être un nombre."
     if error:
         rows, used = _codes(db)
         return render(request, "admin/codes.html", status_code=400, rows=rows, used=used, summary=promo.summary,
-                      paid_plans=PAID_PLANS, error=error, form=form)
-    row = PromoCode(code=code, kind=kind, percent=percent if kind == "percent" else 0,
-                    months=0 if (kind != "percent" or forever) else months,
-                    forever=bool(kind == "percent" and forever), paid_months=paid_months if kind == "free_months" else 0,
-                    free_months=free_months if kind == "free_months" else 0, plans=",".join(plans),
+                      formules=FORMULES, formules_of=promo.formules_of, error=error, form=form)
+    row = PromoCode(code=code, kind="percent", percent=percent, months=0 if forever else months,
+                    forever=bool(forever), paid_months=0, free_months=0, plans=",".join(plans),
                     valid_from=_date(valid_from), valid_until=_date(valid_until),
                     max_redemptions=int(max_redemptions) if max_redemptions.strip() else None,
                     once_per_customer=bool(once), new_customers_only=bool(new_only))
     db.add(row)
-    audit.log(db, admin.email, "code_cree", code, detail=promo.summary(row), forfaits=row.plans)
+    audit.log(db, admin.email, "code_cree", code, detail=promo.summary(row), formules=row.plans)
     db.commit()
     return redirect("/admin/codes", "admin_ok")
 
@@ -584,8 +620,17 @@ def settings_page(request: Request, db: Session = Depends(get_db), admin: User =
     secrets_view = {k: mask(cfg.get(k, db)) for k in SECRET_KEYS}
     return render(request, "admin/settings.html", values=values, secrets=secrets_view, choices=CHOICES,
                   genres=GENRES, enabled=set(values["enabled_genres"].split(",")), prov=providers(db),
-                  stripe_prices={k: cfg.get(f"stripe_price_{k}", db) for k in billing.LOOKUP},
+                  stripe_products={t: cfg.get(f"stripe_product_{t}", db) for t in FORMULES},
                   webhook_url=get_settings().base_url.rstrip("/") + "/stripe/webhook")
+
+
+def shop_price_ok(value: str) -> bool:
+    """Prix d'une vidéo en euros : de 0,50 € à 1 000 €."""
+    try:
+        euros = float(value.strip().replace(",", "."))
+    except ValueError:
+        return False
+    return 0.5 <= euros <= 1000
 
 
 def key_problem(key: str, value: str) -> str | None:
@@ -621,6 +666,8 @@ async def settings_save(request: Request, db: Session = Depends(get_db), admin: 
                 cfg.set_value(db, key, value)
                 changed.append(f"{key} changée")
     elif group in SETTING_GROUPS:
+        if group == "boutique" and not all(shop_price_ok(str(form.get(k, ""))) for k in SHOP_PRICES):
+            return redirect("/admin/reglages", "bad_price")
         for key in SETTING_GROUPS[group]:
             if key == "enabled_genres":
                 value = ",".join(g for g in GENRES if form.get(f"genre_{g}")) or "mystere"

@@ -6,25 +6,18 @@
 <details class="card" {% if error or not rows %}open{% endif %}>
   <summary>Créer un code</summary>
   {% if error %}<p class="notice notice-error">{{ error }}</p>{% endif %}
-  <form method="post" class="form code-form">
+  <form method="post" class="form">
     {{ m.csrf_field() }}
     <div class="row">
       <label>Texte du code<input type="text" name="code" value="{{ form.get('code', '') }}" required maxlength="40" placeholder="BIENVENUE30"></label>
-      <label>Type<select name="kind">
-        <option value="percent"{% if form.get('kind') != 'free_months' %} selected{% endif %}>Réduction en %</option>
-        <option value="free_months"{% if form.get('kind') == 'free_months' %} selected{% endif %}>Mois offerts</option></select></label>
-    </div>
-    <div class="row only-percent">
       <label>Réduction (%)<input type="number" name="percent" min="1" max="100" value="{{ form.get('percent', 30) }}"></label>
-      <label>Pendant (mois)<input type="number" name="months" min="1" max="36" value="{{ form.get('months', 3) }}"></label>
+    </div>
+    <div class="row">
+      <label>Pendant (mois, pour un abonnement)<input type="number" name="months" min="1" max="36" value="{{ form.get('months', 3) }}"></label>
       <label class="check"><input type="checkbox" name="forever" value="1"{% if form.get('forever') %} checked{% endif %}> À vie</label>
     </div>
-    <div class="row only-free">
-      <label>Mois payés d'abord<input type="number" name="paid_months" min="0" max="12" value="{{ form.get('paid_months', 1) }}"></label>
-      <label>Puis mois offerts<input type="number" name="free_months" min="1" max="12" value="{{ form.get('free_months', 2) }}"></label>
-    </div>
-    <fieldset class="choices"><legend>Forfaits concernés</legend>
-      {% for p in paid_plans %}<label><input type="checkbox" name="plans" value="{{ p }}"{% if not form or p in form.get('plans', []) %} checked{% endif %}> {{ plan_name(p) }}</label>{% endfor %}
+    <fieldset class="choices"><legend>Formules concernées</legend>
+      {% for t in formules %}<label><input type="checkbox" name="plans" value="{{ t }}"{% if not form or t in form.get('plans', []) %} checked{% endif %}> {{ formule_name(t) }}</label>{% endfor %}
     </fieldset>
     <div class="row">
       <label>Valable du<input type="date" name="valid_from" value="{{ form.get('valid_from', '') }}"></label>
@@ -33,16 +26,16 @@
     </div>
     <label class="check"><input type="checkbox" name="once" value="1"{% if not form or form.get('once') %} checked{% endif %}> Une seule fois par client</label>
     <label class="check"><input type="checkbox" name="new_only" value="1"{% if form.get('new_only') %} checked{% endif %}> Nouveaux clients seulement</label>
-    <p class="hint">Exemples : 3POUR1 = Mois offerts, 1 mois payé puis 2 offerts. BIENVENUE30 = 30 % pendant 3 mois (Pro à 34,99 € pendant 3 mois). Un seul code à la fois par client ; le client voit le prix réduit, sa durée et le prix normal avant de payer.</p>
+    <p class="hint">Exemple : BIENVENUE30 = 30 % sur le prix des vidéos. Pour un achat unique, la réduction vaut pour cet achat ; pour un abonnement, elle vaut pour chaque prélèvement pendant la durée choisie (ou à vie), puis le prix normal revient. Un seul avantage à la fois (pas de code en plus de la réduction d'un partenaire) ; le client voit le prix réduit, sa durée et le prix normal avant de payer.</p>
     <button class="btn" type="submit">Créer le code</button>
   </form>
 </details>
 <table class="table">
-  <thead><tr><th>Code</th><th>Effet</th><th>Forfaits</th><th>Validité</th><th>Utilisations</th><th>Partenaire</th><th></th></tr></thead>
+  <thead><tr><th>Code</th><th>Effet</th><th>Formules</th><th>Validité</th><th>Utilisations</th><th>Partenaire</th><th></th></tr></thead>
   <tbody>
   {% for c in rows %}
     <tr class="{{ '' if c.active else 'muted' }}"><td><code>{{ c.code }}</code></td><td>{{ summary(c) }}</td>
-      <td>{{ c.plans.split(',')|map('title')|join(', ') }}</td>
+      <td>{% for t in formules_of(c) %}{{ formule_name(t) }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
       <td>{{ date(c.valid_from) or '—' }} → {{ date(c.valid_until) or '—' }}</td>
       <td>{{ used.get(c.id, 0) }}{% if c.max_redemptions %} / {{ c.max_redemptions }}{% endif %}</td>
       <td>{{ 'oui' if c.partner_id else '' }}</td>

@@ -14,7 +14,7 @@
     </div>
   {% endif %}
   {% if not ready %}<p class="notice">{{ _("Le service ouvre très bientôt : la fabrication des vidéos n'est pas encore activée.") }}</p>{% endif %}
-  {% if user.past_due_since %}<p class="notice notice-error">{{ _("Ton dernier paiement a échoué. Mets à jour ta carte dans Abonnement pour garder ton forfait.") }} <a href="/app/abonnement/portail">{{ _("Mettre à jour") }}</a></p>{% endif %}
+  {% if user.past_due_since %}<p class="notice notice-error">{{ _("Le dernier prélèvement de ton abonnement a échoué. Mets à jour ta carte pour le garder (tes crédits restent).") }} <a href="/app/boutique/portail">{{ _("Mettre à jour") }}</a></p>{% endif %}
   {% if partner %}<p class="notice">{{ _("Partenaire : ton forfait {plan} est offert jusqu'au {date}.", plan=plan_name(partner.plan), date=date(partner.free_until)) }}</p>{% endif %}
   {% if q.full %}<p class="notice notice-warn">{{ _("Ton espace est plein. Pour une nouvelle vidéo, supprime d'abord une ancienne (télécharge-la avant).") }} <a href="/app/espace-plein">{{ _("Libérer de la place") }}</a></p>{% endif %}
   {% include "app/_quota.html" %}

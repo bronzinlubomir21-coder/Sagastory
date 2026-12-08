@@ -1,4 +1,4 @@
-"""Forfaits, packs et niveaux de qualité, tels que validés dans le document 1."""
+"""Formules de la boutique, forfait gratuit, forfaits offerts et niveaux de qualité."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -48,19 +48,6 @@ PLANS: dict[str, Plan] = {
 }
 PAID_PLANS = ("essentiel", "createur", "pro")
 
-# Essai gratuit au 1er abonnement d'une adresse jamais vue : la carte est enregistrée,
-# le 1er prélèvement a lieu à la fin de l'essai (sauf résiliation avant).
-TRIAL_DAYS = {"essentiel": 3, "createur": 5, "pro": 7}
-
-
-def trial_videos(plan_key: str) -> int:
-    """Vidéos pendant l'essai : la part du mois qui correspond aux jours d'essai (au moins 1)."""
-    plan = PLANS[plan_key]
-    days = TRIAL_DAYS.get(plan_key, 0)
-    if not days or plan.monthly_videos is None:
-        return plan.monthly_videos or 0
-    return max(1, -(-plan.monthly_videos * days // 30))
-
 PLAN_NAMES = {
     "fr": {"free": "Gratuit", "essentiel": "Essentiel", "createur": "Créateur", "pro": "Pro", "admin": "Admin"},
     "en": {"free": "Free", "essentiel": "Essential", "createur": "Creator", "pro": "Pro", "admin": "Admin"},
@@ -76,10 +63,30 @@ class Pack:
     valid_months: int
 
 
+# Anciens packs (plus vendus) : ceux déjà achetés restent utilisables jusqu'à leur date.
 PACKS: dict[str, Pack] = {
     "pack_hd": Pack("pack_hd", 999, 5, "hd", 12),
     "pack_premium": Pack("pack_premium", 1499, 5, "premium", 12),
 }
+
+# --- Boutique : crédits vidéo --------------------------------------------------------
+# Le client choisit une formule, un nombre de vidéos, puis un achat unique ou un
+# abonnement (chaque jour, semaine ou mois). Chaque crédit fabrique une vidéo de
+# sa formule, sans filigrane ; les crédits n'expirent pas, même après l'arrêt de
+# l'abonnement. Les clés des formules sont celles des niveaux de qualité (TIERS).
+FORMULES = ("standard", "hd", "premium")
+FORMULE_NAMES = {
+    "fr": {"standard": "Standard", "hd": "HD", "premium": "Pro"},
+    "en": {"standard": "Standard", "hd": "HD", "premium": "Pro"},
+}
+# Prix d'une vidéo, en centimes TTC (modifiables dans l'admin, Réglages ▸ Boutique)
+DEFAULT_CREDIT_PRICES = {"standard": 600, "hd": 800, "premium": 900}
+INTERVALS = ("day", "week", "month")
+MAX_CREDITS_PER_ORDER = 100
+# Vidéos gardées dans l'espace d'un client qui a déjà payé des vidéos
+PAID_STORAGE = 50
+# Ancien nom de forfait -> formule équivalente (codes promo créés avant la boutique)
+PLAN_TO_FORMULE = {"essentiel": "standard", "createur": "hd", "pro": "premium"}
 
 # Après l'arrêt d'un abonnement (ou d'une gratuité partenaire), les vidéos en
 # trop restent ce nombre de jours avant d'être effacées.
@@ -131,6 +138,10 @@ VOICE_SAMPLE = {
 
 def plan_name(key: str, lang: str) -> str:
     return PLAN_NAMES.get(lang, PLAN_NAMES["en"]).get(key, key)
+
+
+def formule_name(key: str, lang: str = "fr") -> str:
+    return FORMULE_NAMES.get(lang, FORMULE_NAMES["en"]).get(key, key)
 
 
 def genre_name(key: str, lang: str) -> str:

@@ -19,13 +19,17 @@ from .db import get_db, utcnow
 from .i18n import UI_LANG_NAMES, UI_LANGS, translate
 from .icons import icon
 from .models import User, UserSession
-from .plans import genre_name, plan_name
+from .plans import formule_name, genre_name, plan_name
 from .security import (CSRF_COOKIE, SESSION_COOKIE, csrf_valid, hash_ip, new_token,
                        session_lifetime, token_hash)
 
 ROOT = Path(__file__).parent
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
 FLASH_COOKIE = "ss_flash"
+
+# Fréquences d'un abonnement de la boutique
+PER_INTERVAL = {"day": "par jour", "week": "par semaine", "month": "par mois"}
+EACH_INTERVAL = {"day": "chaque jour", "week": "chaque semaine", "month": "chaque mois"}
 
 # Messages affichés après une action (la clé voyage dans un petit cookie).
 FLASH = {
@@ -47,12 +51,9 @@ FLASH = {
     "account_deleted": "Ton compte et toutes tes données sont supprimés.",
     "deletion_sent": "Si un compte existe avec cette adresse, un e-mail de confirmation vient de partir.",
     "message_sent": "Message envoyé. Nous te répondons par e-mail.",
-    "cancelled": "Ta résiliation est enregistrée. Un e-mail de confirmation est parti.",
-    "resumed": "Ton abonnement continue.",
-    "plan_changed": "Ton forfait est changé.",
-    "downgrade_planned": "Le changement de forfait se fera au début du prochain mois.",
-    "downgrade_cancelled": "Le changement de forfait prévu est annulé.",
-    "payment_ok": "Merci ! Ton paiement est validé.",
+    "cancelled": "Ton abonnement est arrêté : plus aucun prélèvement. Tes crédits restent utilisables. "
+                 "Un e-mail de confirmation est parti.",
+    "payment_ok": "Merci ! Ton paiement est validé : tes vidéos sont ajoutées à tes crédits.",
     "donation_ok": "Merci beaucoup pour ton don ! Un e-mail de remerciement est parti.",
     "lang_changed": "Langue changée.",
     "email_change_sent": "Un e-mail de confirmation est parti vers ta nouvelle adresse.",
@@ -63,15 +64,17 @@ FLASH = {
     "admin_ok": "Action enregistrée.",
     "twofa_on": "La double vérification est activée.",
     "test_mail": "E-mail de test envoyé (ou noté dans le journal si le SMTP n'est pas réglé).",
-    "stripe_ready": "Stripe est prêt : forfaits, packs et webhook créés.",
+    "stripe_ready": "Stripe est prêt : produits de la boutique et webhook créés.",
     "stripe_pk": "Ce n'est pas la bonne clé : celle qui commence par pk_ est la clé publique. "
                  "Dans Stripe ▸ Développeurs ▸ Clés API, touche « Révéler la clé secrète » et colle "
                  "celle qui commence par sk_test_ (en mode test) ou sk_live_ (en réel).",
     "stripe_bad_key": "Clé Stripe refusée : la clé secrète commence par sk_test_ (mode test) ou sk_live_ (réel).",
     "stripe_bad_whsec": "Le secret du webhook commence par whsec_. Le plus simple : laisse ce champ vide "
                         "et clique sur « Initialiser Stripe », il se remplit tout seul.",
+    "bad_price": "Prix refusé : chaque prix d'une vidéo doit être entre 0,50 € et 1 000 €. Rien n'a été changé.",
 }
-FLASH_ERRORS = {"voice_consent", "voice_missing", "link_invalid", "error", "too_many", "stripe_pk", "stripe_bad_key", "stripe_bad_whsec"}
+FLASH_ERRORS = {"voice_consent", "voice_missing", "link_invalid", "error", "too_many", "stripe_pk", "stripe_bad_key",
+                "stripe_bad_whsec", "bad_price"}
 
 MONTHS = {
     "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
@@ -185,6 +188,9 @@ def render(request: Request, name: str, status_code: int = 200, **ctx):
         "flash": flash,
         "flash_error": flash_key in FLASH_ERRORS,
         "plan_name": lambda key: plan_name(key, lang),
+        "formule_name": lambda key: formule_name(key, lang),
+        "per": lambda interval: translate(lang, PER_INTERVAL.get(interval, "")),
+        "each": lambda interval: translate(lang, EACH_INTERVAL.get(interval, "")),
         "genre_name": lambda key: genre_name(key, lang),
         "eur": lambda cents: fmt_eur(cents, lang),
         "micros": lambda m: fmt_micros(m, lang),

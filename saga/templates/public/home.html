@@ -162,19 +162,20 @@
 <section class="section">
   <div class="wrap">
     <div class="section-head section-head-row reveal">
-      <div><p class="eyebrow">{{ _("Tarifs") }}</p><h2>{{ _("Des forfaits simples") }}</h2></div>
-      <a class="more" href="/{{ lang }}/tarifs">{{ _("Comparer les forfaits") }} {{ icon("arrow-right") }}</a>
+      <div><p class="eyebrow">{{ _("Tarifs") }}</p><h2>{{ _("Un prix par vidéo, c'est tout") }}</h2></div>
+      <a class="more" href="/{{ lang }}/tarifs">{{ _("Voir les tarifs") }} {{ icon("arrow-right") }}</a>
     </div>
     <div class="plans plans-mini">
-      {% for key in ['free'] + paid_plans|list %}{% set plan = plans[key] %}
-        <a class="plan{% if key == 'pro' %} plan-reco{% endif %}" href="/{{ lang }}/tarifs">
-          {% if key == 'pro' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
-          <h3>{{ plan_name(key) }}</h3>
-          <p>{{ m.plan_price(plan) }}</p>
-          <p class="muted small">{{ _("{n} vidéos par mois", n=plan.monthly_videos) if plan.monthly_videos > 1 else _("{n} vidéo par mois", n=plan.monthly_videos) }}</p>
+      {% for t in formules %}
+        <a class="plan{% if t == 'hd' %} plan-reco{% endif %}" href="/{{ lang }}/tarifs">
+          {% if t == 'hd' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
+          <h3>{{ formule_name(t) }}</h3>
+          <p><span class="price">{{ eur(prices[t]) }}</span><span class="per">{{ _("par vidéo") }}</span></p>
+          <p class="muted small">{% if t == 'premium' %}{{ _("1080p premium, jusqu'à {s} secondes", s=tiers[t].max_seconds) }}{% elif t == 'hd' %}{{ _("1080p, jusqu'à {s} secondes", s=tiers[t].max_seconds) }}{% else %}{{ _("720p, jusqu'à {s} secondes", s=tiers[t].max_seconds) }}{% endif %}</p>
         </a>
       {% endfor %}
     </div>
+    <p class="muted small">{{ _("Achat unique ou abonnement chaque jour, semaine ou mois. Une vidéo gratuite chaque mois pour essayer.") }}</p>
   </div>
 </section>
 

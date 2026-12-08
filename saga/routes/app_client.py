@@ -18,8 +18,8 @@ from ..models import Episode, Story, User, UserSession
 from ..pipeline import cast, clone
 from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
-from ..plans import (DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICE_SAMPLE,
-                     VOICES)
+from ..plans import (DEFAULT_VOICE, GENRES, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICE_SAMPLE, VOICES,
+                     formule_name, plan_name)
 from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
 from ..services import account, billing, company, deletion, myvoice, profile, sharing, stories, tokens
 from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
@@ -76,15 +76,16 @@ def owner_name(lang: str, owner: User) -> str:
 def quota_view(db: Session, user: User) -> dict:
     plan = account.effective_plan(user)
     stored = account.stored_episodes(db, user)
+    credits = account.credits_by_tier(db, user)
     return {
         "plan": plan,
         "remaining": account.remaining_plan_videos(db, user),
-        "packs": account.pack_credits(db, user),
+        "credits": credits,
+        "packs": sum(credits.values()),
         "stored": len(stored),
         "limit": account.storage_limit(user),
         "full": account.storage_full(db, user),
-        "period_end": user.sub_period_end if user.sub_plan else None,
-        "trial_until": user.sub_period_end if account.in_free_trial(user) else None,
+        "sub": account.has_credit_sub(user),
     }
 
 
@@ -107,8 +108,50 @@ def launch(db: Session, user: User, story: Story, prompt: str, reservation: acco
            final: bool = False) -> Episode:
     ep = stories.create_episode(db, user, story, prompt, reservation, final=final)
     db.commit()
-    enqueue_episode(ep.id, priority=account.effective_plan(user).priority)
+    # Fabrication prioritaire : forfait qui la donne, ou crédit de la formule Pro
+    priority = account.effective_plan(user).priority or (reservation.source == "pack" and reservation.tier == "premium")
+    enqueue_episode(ep.id, priority=priority)
     return ep
+
+
+def voice_allowed(user: User, reservation: account.Reservation | None = None) -> bool:
+    """Choix de la voix : avec un forfait qui le permet, ou pour une vidéo payée avec un crédit."""
+    if account.effective_plan(user).voice_choice:
+        return True
+    return reservation is not None and reservation.source == "pack"
+
+
+def use_options(db: Session, user: User, lang: str, prefer: str | None = None) -> tuple[list[dict], str]:
+    """Choix proposés au client pour payer la vidéo, et celui coché par défaut."""
+    plan = account.effective_plan(user)
+    options = account.choices(db, user)
+    picked = account.default_choice(options, prefer)
+
+    def left(n: int | None, feminine: bool) -> str:
+        if n is None:
+            return "∞"
+        if feminine:
+            return translate(lang, "{n} restante", n=n) if n == 1 else translate(lang, "{n} restantes", n=n)
+        return translate(lang, "{n} restant", n=n) if n == 1 else translate(lang, "{n} restants", n=n)
+
+    out = []
+    for c in options:
+        tier = TIERS[c.tier]
+        quality = "720p" if c.tier == "standard" else ("1080p premium" if c.tier == "premium" else "1080p")
+        if c.is_credit:
+            label = translate(lang, "Crédit {f} · {q}, {s} s", f=formule_name(c.key, lang), q=quality,
+                              s=tier.max_seconds)
+            count = left(c.count, False)
+        elif plan.key == "free":
+            label = translate(lang, "Vidéo gratuite du mois · {q}, {s} s, avec filigrane", q=quality,
+                              s=tier.max_seconds)
+            count = left(c.count, True)
+        else:
+            label = translate(lang, "Vidéo de ton forfait {plan} · {q}, {s} s", plan=plan_name(plan.key, lang),
+                              q=quality, s=tier.max_seconds)
+            count = left(c.count, True)
+        out.append({"key": c.key, "label": label, "count": count, "tier": c.tier})
+    return out, (picked.key if picked else "")
 
 
 # --- Mes histoires -----------------------------------------------------------------
@@ -166,10 +209,14 @@ def voice_sample(request: Request, voice: str, lang: str, db: Session = Depends(
 
 def _new_form(request: Request, db: Session, user: User, error: str | None = None, status: int = 200, **values):
     plan = account.effective_plan(user)
+    uses, use_default = use_options(db, user, request.state.lang)
+    credits = any(u["key"] != "plan" for u in uses)
     return render(request, "app/new.html", status_code=status, error=error, q=quota_view(db, user),
                   genres=enabled_genres(db), languages=STORY_LANGUAGES, voices=VOICES, voice_info=VOICE_INFO,
-                  default_voice=DEFAULT_VOICE,
-                  voice_choice=plan.voice_choice, tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
+                  default_voice=DEFAULT_VOICE, uses=uses, use=values.get("use") or use_default,
+                  no_video=not uses and not user.is_admin,
+                  voice_choice=plan.voice_choice or credits, voice_credit_only=credits and not plan.voice_choice,
+                  tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
                   idea=values.get("idea", ""), genre=values.get("genre", ""),
                   language=values.get("language", user.lang), voice=values.get("voice", ""),
                   kind=values.get("kind", "series"), own_ready=myvoice.ready(db, user),
@@ -191,19 +238,18 @@ def new_story_form(request: Request, db: Session = Depends(get_db), user: User =
 
 @router.post("/nouvelle")
 def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), language: str = Form(""),
-              voice: str = Form(""), kind: str = Form("series"), own_voice: str = Form(""),
+              voice: str = Form(""), kind: str = Form("series"), own_voice: str = Form(""), use: str = Form(""),
               db: Session = Depends(get_db), user: User = Depends(require_user)):
     idea = " ".join(idea.split())
     single = kind == "single"  # vidéo seule : une histoire complète, avec sa fin
     values = {"idea": idea, "genre": genre, "language": language, "voice": voice,
-              "kind": "single" if single else "series", "own_voice": own_voice}
-    plan = account.effective_plan(user)
+              "kind": "single" if single else "series", "own_voice": own_voice, "use": use}
     genres = enabled_genres(db)
     if genre not in genres:
         genre = genres[0]
     if language not in STORY_LANGUAGES:
         language = user.lang
-    if not plan.voice_choice or voice not in VOICES:
+    if voice not in VOICES:
         voice = ""
     if own_voice in myvoice.OWN_VOICES:
         if not myvoice.ready(db, user):
@@ -222,10 +268,15 @@ def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), lan
         return _new_form(request, db, user, reason, 400, **values)
     if account.storage_full(db, user):
         return redirect("/app/espace-plein")
-    reservation = account.reserve(db, user)
+    reservation = account.reserve(db, user, use=use or None)
     if reservation is None:
-        return _new_form(request, db, user, "Tu as utilisé toutes tes vidéos de ce mois-ci. Prends un pack "
-                                            "ou un forfait plus grand dans « Abonnement ».", 402, **values)
+        if use and account.choices(db, user):
+            return _new_form(request, db, user, "Ce choix n'est plus disponible : choisis une autre façon de "
+                                                "payer la vidéo.", 409, **{**values, "use": ""})
+        return _new_form(request, db, user, "Tu n'as plus de vidéo disponible. Ajoute des vidéos dans la "
+                                            "Boutique : tu choisis la formule et le nombre.", 402, **values)
+    if voice in VOICES and not voice_allowed(user, reservation):
+        voice = ""  # la vidéo gratuite garde la voix prévue pour le genre
     story = stories.new_story(db, user, genre, language, voice or DEFAULT_VOICE.get(genre, "onyx"), single=single)
     ep = launch(db, user, story, idea, reservation, final=single)
     return redirect(f"/app/episode/{ep.id}")
@@ -243,7 +294,9 @@ def episode_page(request: Request, episode_id: int, db: Session = Depends(get_db
     story = ep.story
     latest_done = max((e.number for e in story.episodes if e.status == "done"), default=0)
     busy = any(e.in_progress for e in story.episodes)
+    uses, use_default = use_options(db, user, request.state.lang, prefer=ep.tier)
     return render(request, "app/episode.html", ep=ep, story=story, sequels=stories.sequels(ep),
+                  uses=uses, use_default=use_default, no_video=not uses and not user.is_admin,
                   can_continue=(ep.status == "done" and ep.number == latest_done and not busy
                                 and not stories.finished(story)),
                   q=quota_view(db, user), label=STATUS_LABELS.get(_stage(ep), ""),
@@ -279,7 +332,8 @@ def episode_state(request: Request, episode_id: int, db: Session = Depends(get_d
 
 @router.post("/episode/{episode_id}/suite")
 def continue_story(request: Request, episode_id: int, choice: int = Form(-1), end: str | None = Form(None),
-                   wish: str = Form(""), db: Session = Depends(get_db), user: User = Depends(require_user)):
+                   wish: str = Form(""), use: str = Form(""), db: Session = Depends(get_db),
+                   user: User = Depends(require_user)):
     """Fabrique la suite choisie. Avec « end » : l'épisode final, qui termine l'histoire
     (dans la direction de la suite choisie, ou selon l'envie écrite par l'auteur)."""
     ep = own_episode(db, user, episode_id)
@@ -298,11 +352,13 @@ def continue_story(request: Request, episode_id: int, choice: int = Form(-1), en
                       back=f"/app/episode/{ep.id}")
     if account.storage_full(db, user):
         return redirect(f"/app/espace-plein?suite={ep.id}")
-    reservation = account.reserve(db, user)
+    reservation = account.reserve(db, user, use=use or None, prefer=ep.tier)
+    if reservation is None and use:
+        reservation = account.reserve(db, user, prefer=ep.tier)  # choix plus disponible : le choix par défaut
     if reservation is None:
-        return render(request, "app/notice.html", status_code=402, title="Plus de vidéos ce mois-ci",
-                      text="Une suite compte pour 1 vidéo. Prends un pack ou un forfait plus grand.",
-                      back="/app/abonnement")
+        return render(request, "app/notice.html", status_code=402, title="Plus de vidéo disponible",
+                      text="Une suite compte pour 1 vidéo. Ajoute des vidéos dans la Boutique : tu choisis "
+                           "la formule et le nombre.", back="/app/boutique")
     if choice >= 0:
         chosen = options[choice]
         prompt = f"{chosen['title']} — {chosen['pitch']}"
@@ -321,12 +377,12 @@ def retry(request: Request, episode_id: int, db: Session = Depends(get_db), user
     if reason:
         return render(request, "app/notice.html", status_code=400, title="Pas tout de suite", text=reason,
                       back=f"/app/episode/{ep.id}")
-    story, prompt, final = ep.story, ep.prompt, bool(ep.final)
+    story, prompt, final, tier = ep.story, ep.prompt, bool(ep.final), ep.tier
     stories.delete_episode(db, ep, keep_story=True)
     db.commit()
-    reservation = account.reserve(db, user)
+    reservation = account.reserve(db, user, prefer=tier)  # même formule si possible
     if reservation is None:
-        return redirect("/app/abonnement")
+        return redirect("/app/boutique")
     new = launch(db, user, story, prompt, reservation, final=final)
     return redirect(f"/app/episode/{new.id}")
 
@@ -487,7 +543,7 @@ def thumbnail(episode_id: int, db: Session = Depends(get_db), user: User = Depen
 def _account(request: Request, db: Session, user: User, errors: dict | None = None, status: int = 200,
              biz_form: dict | None = None):
     return render(request, "app/account.html", status_code=status, errors=errors or {},
-                  q=quota_view(db, user), plans=PLANS, packs=PACKS, min_age=cfg.get_int("min_age", db),
+                  q=quota_view(db, user), min_age=cfg.get_int("min_age", db),
                   countries=company.COUNTRIES, biz_form=biz_form or _biz_form(user),
                   voice_allowed=myvoice.allowed(db, user), voice_row=myvoice.get(db, user))
 

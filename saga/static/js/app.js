@@ -191,8 +191,58 @@
     refresh();
   }
 
+  // Boutique : boutons − / + et total en direct (le récapitulatif refait le calcul côté serveur).
+  function shopForm(form) {
+    var qty = form.querySelector("input[name=qty]");
+    var box = form.querySelector("[data-total]");
+    var main = form.querySelector("[data-total-main]");
+    var detail = form.querySelector("[data-total-detail]");
+    var lang = form.getAttribute("data-lang") || "fr";
+    function money(cents) {
+      var whole = cents % 100 === 0;
+      var n = whole ? String(cents / 100) : (cents / 100).toFixed(2);
+      return lang === "fr" ? n.replace(".", ",") + " €" : "€" + n;
+    }
+    function checked(name) { var el = form.querySelector("input[name=" + name + "]:checked"); return el; }
+    function count() {
+      var n = parseInt(qty.value, 10);
+      var max = parseInt(qty.getAttribute("max"), 10) || 100;
+      if (isNaN(n) || n < 1) { n = 1; }
+      return Math.min(n, max);
+    }
+    function update() {
+      var tier = checked("tier"), mode = checked("mode"), every = checked("interval");
+      if (!tier) { box.hidden = true; return; }
+      var unit = parseInt(tier.getAttribute("data-price"), 10) || 0;
+      var n = count();
+      var key = mode && mode.value === "abonnement" && every ? every.value : "once";
+      main.textContent = (form.getAttribute("data-label-" + key) || "{amount}").replace("{amount}", money(unit * n));
+      detail.textContent = (form.getAttribute("data-label-detail") || "").replace("{n}", n).replace("{unit}", money(unit));
+      box.hidden = false;
+    }
+    Array.prototype.forEach.call(form.querySelectorAll("[data-step]"), function (btn) {
+      btn.addEventListener("click", function () {
+        qty.value = Math.max(1, Math.min(count() + parseInt(btn.getAttribute("data-step"), 10),
+                                         parseInt(qty.getAttribute("max"), 10) || 100));
+        update();
+      });
+    });
+    form.addEventListener("change", update);
+    form.addEventListener("input", update);
+    update();
+  }
+
+  // Suite d'une histoire : le choix « payer avec » vaut pour toutes les propositions.
+  function usePick(select) {
+    select.addEventListener("change", function () {
+      Array.prototype.forEach.call(document.querySelectorAll("[data-use-field]"), function (el) { el.value = select.value; });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     reveal();
+    Array.prototype.forEach.call(document.querySelectorAll("form[data-shop]"), shopForm);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-use-pick]"), usePick);
     Array.prototype.forEach.call(document.querySelectorAll("[data-voice-rec]"), voiceRecorder);
     Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), poll);
     Array.prototype.forEach.call(document.querySelectorAll("[data-share-video]"), shareButton);

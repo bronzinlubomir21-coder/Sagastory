@@ -15,9 +15,9 @@ from ..db import get_db
 from ..emails import send_email
 from ..i18n import UI_LANGS
 from ..models import ContactMessage, Episode, User
-from ..plans import PACKS, PAID_PLANS, PLANS, TIERS, TRIAL_DAYS
+from ..plans import FORMULES, INTERVALS, MAX_CREDITS_PER_ORDER, PAID_STORAGE, PLANS, TIERS
 from ..security import hash_ip
-from ..services import stories
+from ..services import shop, stories
 from ..web import client_ip, csrf_guard, optional_user, redirect, render
 from .auth import EMAIL_RE, check_lang
 
@@ -137,8 +137,8 @@ def _example_file(db: Session, episode_id: int, kind: str) -> Path:
 @router.get("/{lang}/")
 def home(request: Request, lang: str, db: Session = Depends(get_db), user: User | None = Depends(optional_user)):
     check_lang(lang)
-    return render(request, "public/home.html", examples=examples(db, 3), plans=PLANS, paid_plans=PAID_PLANS,
-                  tiers=TIERS)
+    return render(request, "public/home.html", examples=examples(db, 3), formules=FORMULES, tiers=TIERS,
+                  prices=shop.prices(db))
 
 
 @router.get("/{lang}/exemples")
@@ -149,10 +149,10 @@ def examples_page(request: Request, lang: str, db: Session = Depends(get_db),
 
 
 @router.get("/{lang}/tarifs")
-def pricing(request: Request, lang: str, user: User | None = Depends(optional_user)):
+def pricing(request: Request, lang: str, db: Session = Depends(get_db), user: User | None = Depends(optional_user)):
     check_lang(lang)
-    return render(request, "public/pricing.html", plans=PLANS, paid_plans=PAID_PLANS, packs=PACKS, tiers=TIERS,
-                  trial_offer=TRIAL_DAYS)
+    return render(request, "public/pricing.html", formules=FORMULES, tiers=TIERS, prices=shop.prices(db),
+                  intervals=INTERVALS, max_qty=MAX_CREDITS_PER_ORDER, free=PLANS["free"], storage=PAID_STORAGE)
 
 
 @router.get("/{lang}/partenaires")
@@ -164,7 +164,7 @@ def partners(request: Request, lang: str, user: User | None = Depends(optional_u
 @router.get("/{lang}/aide")
 def help_page(request: Request, lang: str, user: User | None = Depends(optional_user)):
     check_lang(lang)
-    return render(request, "public/help.html", plans=PLANS, tiers=TIERS)
+    return render(request, "public/help.html", tiers=TIERS, storage=PAID_STORAGE)
 
 
 @router.get("/{lang}/contact")
@@ -221,4 +221,5 @@ def legal(request: Request, lang: str, page: str, db: Session = Depends(get_db),
     if page not in LEGAL:
         raise HTTPException(status_code=404)
     info = {key: cfg.get(key, db) for key in LEGAL_FIELDS}
-    return render(request, f"legal/{lang}/{LEGAL[page]}.html", info=info, plans=PLANS, packs=PACKS, tiers=TIERS)
+    return render(request, f"legal/{lang}/{LEGAL[page]}.html", info=info, tiers=TIERS, prices=shop.prices(db),
+                  free=PLANS["free"], storage=PAID_STORAGE)

@@ -3,36 +3,34 @@
 {% block title %}Conditions générales de vente · SagaStory{% endblock %}
 {% block legal %}
 <h1>Conditions générales de vente</h1>
-<p>Ces conditions s'appliquent aux forfaits payants et aux packs de vidéos vendus par {{ v('legal_editor', "éditeur") }} sur sagastory.fr. Elles s'acceptent en cochant la case prévue avant le paiement.</p>
-<h2>1. Prix</h2>
-<p>Les prix sont en euros, toutes taxes comprises : Essentiel {{ eur(plans.essentiel.price_cents) }}, Créateur {{ eur(plans.createur.price_cents) }} et Pro {{ eur(plans.pro.price_cents) }} par mois ; packs de 5 vidéos à {{ eur(packs.pack_hd.price_cents) }} (1080p) ou {{ eur(packs.pack_premium.price_cents) }} (premium). {{ v('legal_vat', "mention de TVA") }}.</p>
+<p>Ces conditions s'appliquent aux vidéos vendues par {{ v('legal_editor', "éditeur") }} sur sagastory.fr, à l'unité (achat unique) ou par abonnement. Elles s'acceptent en cochant la case prévue avant le paiement.</p>
+<h2>1. Formules et prix</h2>
+<p>Les prix sont en euros, toutes taxes comprises, par vidéo : Standard {{ eur(prices.standard) }} (720p, jusqu'à {{ tiers.standard.max_seconds }} secondes), HD {{ eur(prices.hd) }} (1080p, jusqu'à {{ tiers.hd.max_seconds }} secondes) et Pro {{ eur(prices.premium) }} (1080p premium, jusqu'à {{ tiers.premium.max_seconds }} secondes, fabrication prioritaire). Toutes les formules sont sans filigrane, avec le choix de la voix. Le prix d'une vidéo est le même en achat unique et en abonnement. {{ v('legal_vat', "mention de TVA") }}.</p>
+<p>Sans achat, chaque compte reçoit une vidéo gratuite par mois (720p, avec filigrane), décrite dans les conditions d'utilisation.</p>
 <h2>2. Commande</h2>
-<p>Le paiement se fait par carte bancaire via Stripe ; SagaStory ne voit jamais le numéro de carte. Un e-mail confirme la commande. Les factures sont disponibles à tout moment dans la page Abonnement.</p>
-<h3>Essai gratuit</h3>
-<p>Un premier abonnement donne droit à un essai gratuit : 3 jours pour Essentiel, 5 jours pour Créateur, 7 jours pour Pro. La carte est enregistrée au départ, mais rien n'est prélevé pendant l'essai ; le premier paiement a lieu à la fin de l'essai. Pendant l'essai, le nombre de vidéos est limité (1 pour Essentiel, 3 pour Créateur, 7 pour Pro). L'essai n'est offert qu'une fois par adresse e-mail, y compris après la suppression puis la recréation d'un compte. Il ne se cumule pas avec une période offerte de partenaire. Une résiliation pendant l'essai évite tout prélèvement ; un nouvel abonnement souscrit ensuite est payé dès le premier jour.</p>
-<h2>3. Renouvellement</h2>
-<p>L'abonnement se renouvelle automatiquement chaque mois, à la même date, jusqu'à sa résiliation.</p>
-<h2>4. Résiliation</h2>
-<p>La résiliation se fait en 3 clics depuis la page Abonnement (Abonnement ▸ Résilier ▸ Confirmer), sans frais. Elle prend effet à la fin du mois payé (ou de l'essai gratuit, sans aucun prélèvement) ; un e-mail la confirme. Le compte repasse ensuite en Gratuit.</p>
-<h2>5. Changement de forfait</h2>
-<p>Un forfait supérieur s'applique tout de suite : la différence est payée au prorata des jours restants. Un forfait inférieur s'applique au début du mois suivant.</p>
-<h2>6. Packs</h2>
-<p>Un pack ajoute 5 vidéos au quota du forfait, sans filigrane. Elles sont valables 12 mois à compter de l'achat.</p>
+<p>Dans la Boutique, le client choisit la formule, le nombre de vidéos (de 1 à 100 par achat), puis un achat unique ou un abonnement. Un récapitulatif affiche le total à payer, les réductions éventuelles et, pour un abonnement, le montant et la fréquence des prélèvements. Le paiement se fait par carte bancaire via Stripe ; SagaStory ne voit jamais le numéro de carte. Un e-mail confirme la commande. Les factures sont disponibles à tout moment dans la Boutique.</p>
+<h2>3. Crédits</h2>
+<p>Chaque vidéo achetée devient un crédit de sa formule, ajouté au compte dès le paiement, sans date limite tant que le compte existe. Une vidéo fabriquée (nouvel épisode ou suite) utilise un crédit ; avant la fabrication, le client choisit le crédit à utiliser. Une fabrication qui échoue ou une idée refusée ne compte pas : le crédit est rendu. Les crédits ne sont ni convertibles en argent, ni transférables à un autre compte. La suppression du compte efface les crédits non utilisés, sans remboursement ; le client en est averti avant de confirmer.</p>
+<p>Après un premier achat, l'espace du client garde jusqu'à {{ storage }} vidéos ; les vidéos fabriquées avec un crédit y restent tant que le compte existe. Quand l'espace est plein, le client supprime une ancienne vidéo avant d'en fabriquer une nouvelle.</p>
+<h2>4. Abonnement</h2>
+<p>L'abonnement renouvelle automatiquement le même achat (même formule, même nombre de vidéos) à la fréquence choisie : chaque jour, chaque semaine ou chaque mois, à compter de la souscription. Chaque prélèvement ajoute les vidéos correspondantes aux crédits du client ; elles s'additionnent aux crédits restants. L'abonnement continue jusqu'à son arrêt. Un client a un seul abonnement à la fois : un nouvel abonnement remplace le précédent, qui s'arrête dès le paiement du nouveau, sans perte de crédits.</p>
+<h2>5. Arrêt de l'abonnement</h2>
+<p>Le client arrête son abonnement à tout moment, sans frais, depuis la Boutique (Boutique ▸ Arrêter mon abonnement ▸ Confirmer). L'arrêt est immédiat : plus aucun prélèvement n'a lieu. Les crédits déjà ajoutés restent au client et utilisables, sans date limite ; les sommes déjà prélevées, qui correspondent à ces crédits, ne sont pas remboursées. Un e-mail confirme l'arrêt.</p>
 <h3>Dons</h3>
-<p>Un client peut faire un don, du montant de son choix à partir de 1 €, pour soutenir le projet (page « Soutenir le projet »). Le don est volontaire et sans contrepartie : il ne donne accès à aucun service, ne modifie pas le forfait et ne donne pas droit à une réduction d'impôt (SagaStory n'est pas une association ni un organisme d'intérêt général). Un reçu de paiement est envoyé par e-mail. Un don fait par erreur peut être remboursé sur demande écrite dans les 14 jours.</p>
-<h2>7. Codes promo</h2>
-<p>Avant le paiement, le client voit le prix réduit, sa durée et le prix normal qui s'applique ensuite. Un seul code peut être utilisé à la fois.</p>
-<h2>8. Paiement refusé</h2>
-<p>Si un paiement échoue, de nouvelles tentatives sont faites pendant 7 jours ; le client est invité à mettre à jour sa carte. Passé ce délai, l'abonnement s'arrête et le compte repasse en Gratuit.</p>
-<h2>9. Droit de rétractation</h2>
-<p>Le client dispose de 14 jours à compter de l'achat pour changer d'avis, en écrivant à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a> (une simple déclaration suffit ; modèle ci-dessous). Le service étant fourni tout de suite à sa demande, le client reconnaît, en cochant la case prévue avant le paiement, perdre ce droit dès que sa première vidéo est fabriquée (article L221-28 du Code de la consommation). Le remboursement intervient sous 14 jours, par le même moyen de paiement.</p>
-<p class="card small">Modèle de formulaire de rétractation : « À l'attention de {{ v('legal_editor', "éditeur") }}, {{ v('legal_address', "adresse") }}, {{ info.contact_email }} : je vous notifie par la présente ma rétractation du contrat portant sur [forfait ou pack], commandé le [date], numéro client [SG-…], nom [nom], date [date]. »</p>
+<p>Un client peut faire un don, du montant de son choix à partir de 1 €, pour soutenir le projet (page « Soutenir le projet »). Le don est volontaire et sans contrepartie : il ne donne accès à aucun service, n'ajoute aucun crédit et ne donne pas droit à une réduction d'impôt (SagaStory n'est pas une association ni un organisme d'intérêt général). Un reçu de paiement est envoyé par e-mail. Un don fait par erreur peut être remboursé sur demande écrite dans les 14 jours.</p>
+<h2>6. Codes promo et avantage partenaire</h2>
+<p>Un code promo donne une réduction en pourcentage sur le prix des vidéos des formules qu'il indique. Pour un achat unique, la réduction s'applique à cet achat. Pour un abonnement, elle s'applique à chaque prélèvement pendant la durée indiquée (ou sans limite de durée si c'est précisé), puis le prix normal s'applique. Avant le paiement, le récapitulatif affiche le prix réduit, sa durée et le prix normal. Un seul avantage à la fois : un code promo ne se cumule pas avec la réduction accordée à un partenaire.</p>
+<h2>7. Paiement refusé</h2>
+<p>Si un prélèvement d'abonnement échoue, aucun crédit n'est ajouté pour cette échéance ; de nouvelles tentatives sont faites pendant 7 jours et le client est invité à mettre à jour sa carte. Passé ce délai, l'abonnement s'arrête ; les crédits déjà ajoutés restent utilisables.</p>
+<h2>8. Droit de rétractation</h2>
+<p>Le client dispose de 14 jours à compter de l'achat (ou de la souscription de l'abonnement) pour changer d'avis, en écrivant à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a> (une simple déclaration suffit ; modèle ci-dessous). Si aucune vidéo n'a été fabriquée avec les crédits de cet achat, il est remboursé en totalité, sous 14 jours, par le même moyen de paiement, et les crédits correspondants sont retirés. Le service étant fourni tout de suite à sa demande, le client reconnaît, en cochant la case prévue avant le paiement, perdre ce droit pour un achat dès qu'une vidéo est fabriquée avec ses crédits (article L221-28 du Code de la consommation).</p>
+<p class="card small">Modèle de formulaire de rétractation : « À l'attention de {{ v('legal_editor', "éditeur") }}, {{ v('legal_address', "adresse") }}, {{ info.contact_email }} : je vous notifie par la présente ma rétractation du contrat portant sur [nombre et formule des vidéos, achat unique ou abonnement], commandé le [date], numéro client [SG-…], nom [nom], date [date]. »</p>
 <h3>Clients professionnels</h3>
 <p>Une entreprise, un indépendant ou un créateur de contenu qui achète pour les besoins de son activité peut ouvrir un compte « entreprise ». Il garantit l'exactitude des informations données (raison sociale, SIRET, numéro de TVA, adresse) : elles figurent sur les factures. Le droit de rétractation de 14 jours, réservé aux consommateurs, ne s'applique pas à ces achats. Les commandes se paient à la commande ; en cas de retard de paiement, des pénalités au taux appliqué par la Banque centrale européenne majoré de 10 points et une indemnité forfaitaire de 40 € pour frais de recouvrement sont dues (article L441-10 du Code de commerce). Les vidéos créées peuvent servir à la communication de l'entreprise, dans le respect des CGU.</p>
-<h2>10. Garantie</h2>
+<h2>9. Garantie</h2>
 <p>Le client bénéficie de la garantie légale de conformité des contenus et services numériques (articles L224-25-12 et suivants du Code de la consommation).</p>
-<h2>11. Hausse de prix</h2>
-<p>Toute hausse de prix est annoncée par e-mail 30 jours avant de s'appliquer ; le client peut résilier avant cette date.</p>
-<h2>12. Réclamations et litiges</h2>
+<h2>10. Changement de prix</h2>
+<p>Les prix peuvent changer pour les achats futurs ; les crédits déjà achetés ne sont pas touchés. Pour un abonnement en cours, toute hausse est annoncée par e-mail 30 jours avant de s'appliquer ; le client peut arrêter l'abonnement avant cette date, sans frais, en gardant ses crédits.</p>
+<h2>11. Réclamations et litiges</h2>
 <p>Toute réclamation s'adresse par écrit à <a href="mailto:{{ info.contact_email }}">{{ info.contact_email }}</a>. À défaut d'accord, le client peut saisir gratuitement le médiateur de la consommation : {{ v('legal_mediator_name', "nom du médiateur") }}, {% if info.legal_mediator_url %}<a href="{{ info.legal_mediator_url }}" rel="noopener">{{ info.legal_mediator_url }}</a>{% else %}<span class="placeholder">[site du médiateur]</span>{% endif %}. Le droit français s'applique.</p>
 {% endblock %}

@@ -64,7 +64,7 @@ def test_free_plan_full_flow(client, open_service):
     assert r.status_code == 303
     # 1 vidéo par mois : la deuxième est refusée
     r = client.post("/app/nouvelle", data={"csrf": csrf(client), "idea": IDEA, "language": "fr"})
-    assert r.status_code == 402 and "toutes tes vidéos de ce mois-ci" in r.text
+    assert r.status_code == 402 and "plus de vidéo disponible" in r.text and "/app/boutique" in r.text
     assert user_by_email(email) is not None
 
 

@@ -21,11 +21,11 @@
       <label class="end-percent">Réduction (%)<input type="number" name="end_percent" min="0" max="100" value="{{ form.get('end_percent', 0) }}"></label>
       <label class="end-months">Pendant (mois) / prolongation (mois)<input type="number" name="end_months" min="0" max="36" value="{{ form.get('end_months', 0) }}"></label>
     </div>
-    <p class="hint">Réduction temporaire : % pendant N mois. Réduction à vie : % sans fin. Gratuité prolongée : N mois gratuits de plus. Sans carte à la fin : retour en Gratuit, vidéos en trop gardées 30 jours. Rappel par e-mail 7 jours avant.</p>
+    <p class="hint">Après la période offerte. Réduction temporaire : % sur ses achats de la boutique pendant N mois. Réduction à vie : % sur ses achats, sans fin. Gratuité prolongée : N mois gratuits de plus. À la fin : retour en Gratuit, vidéos en trop gardées 30 jours. Rappel par e-mail 7 jours avant. « Terminer » arrête tout, réduction comprise.</p>
     <h3>Code personnel pour sa communauté</h3>
     <div class="row">
       <label>Code (vide = automatique)<input type="text" name="code" value="{{ form.get('code', '') }}" maxlength="40" placeholder="LEA10"></label>
-      <label>Réduction pour ses abonnés (%) (0 = simple suivi)<input type="number" name="code_percent" min="0" max="100" value="{{ form.get('code_percent', 0) }}"></label>
+      <label>Réduction pour les clients qui utilisent son code (%) (0 = simple suivi)<input type="number" name="code_percent" min="0" max="100" value="{{ form.get('code_percent', 0) }}"></label>
       <label>Pendant (mois, 0 = à vie)<input type="number" name="code_months" min="0" max="36" value="{{ form.get('code_months', 0) }}"></label>
     </div>
     <button class="btn" type="submit">Activer le partenaire</button>
@@ -42,7 +42,7 @@
       <td>{{ date(p.free_until) }}{% if not p.active %}<br><small>terminé</small>{% elif p.reminder_sent_at %}<br><small>rappel envoyé</small>{% endif %}</td>
       <td>{{ end_choices[p.end_choice] }}{% if p.end_percent %} −{{ p.end_percent }} %{% endif %}{% if p.end_months %} · {{ p.end_months }} mois{% endif %}</td>
       <td>{% for c in st.codes %}<code>{{ c.code }}</code> {% endfor %}</td>
-      <td>{{ st.signups }} ({{ st.active }} actifs)</td>
+      <td>{{ st.signups }} ({{ st.active }} payants)</td>
       <td>{% if p.active %}
         <form method="post" action="/admin/partenaires/{{ p.id }}/prolonger" class="form inline">{{ m.csrf_field() }}<input type="number" name="months" min="1" max="36" value="1" class="w4"><button class="btn btn-sm btn-ghost">Prolonger</button></form>
         <form method="post" action="/admin/partenaires/{{ p.id }}/terminer" data-confirm="Terminer ce partenariat maintenant ?">{{ m.csrf_field() }}<button class="link-danger">Terminer</button></form>

@@ -21,13 +21,13 @@
 </div>
 <div class="card site-access">
   {% if payments_on %}
-    <p><strong class="ok">● Paiements actifs.</strong> Les clients peuvent s'abonner, changer de forfait et acheter des packs.</p>
-    <form method="post" action="/admin/paiements" data-confirm="Mettre les paiements en pause ? Les abonnements en cours continuent, mais personne ne pourra payer jusqu'à ce que tu les réactives.">
+    <p><strong class="ok">● Paiements actifs.</strong> Les clients peuvent acheter des vidéos dans la Boutique, à l'unité ou par abonnement.</p>
+    <form method="post" action="/admin/paiements" data-confirm="Mettre les paiements en pause ? Les abonnements en cours continuent, mais personne ne pourra payer de nouvel achat jusqu'à ce que tu les réactives.">
       {{ m.csrf_field() }}<input type="hidden" name="action" value="pause">
       <button class="btn btn-danger btn-sm" type="submit">Mettre les paiements en pause</button>
     </form>
   {% else %}
-    <p><strong class="todo">● Paiements en pause.</strong> Les abonnés gardent leur forfait. Les nouveaux paiements affichent un message d'excuse au lieu d'ouvrir Stripe.</p>
+    <p><strong class="todo">● Paiements en pause.</strong> Les abonnements en cours continuent et les crédits restent utilisables. Les nouveaux achats affichent un message d'excuse au lieu d'ouvrir Stripe.</p>
     <form method="post" action="/admin/paiements" data-confirm="Réactiver les paiements maintenant ?">
       {{ m.csrf_field() }}<input type="hidden" name="action" value="resume">
       <button class="btn btn-sm" type="submit">Réactiver les paiements</button>
@@ -37,7 +37,9 @@
 <div class="stats">
   <div class="stat{% if spent_today / 1000000 > alert %} stat-alert{% endif %}"><span>Dépense IA aujourd'hui</span><strong>{{ micros(spent_today) }}</strong><small>alerte au-delà de {{ alert|int }} €</small></div>
   <div class="stat"><span>Dépense IA ce mois-ci</span><strong>{{ micros(spent_month) }}</strong></div>
-  <div class="stat"><span>Abonnements (estimation mensuelle)</span><strong>{{ eur(mrr) }}</strong><small>avant codes promo</small></div>
+  <div class="stat"><span>Ventes ce mois-ci</span><strong>{{ eur(sales_month) }}</strong><small>{{ credits_sold_month }} vidéo(s) vendue(s)</small></div>
+  <div class="stat"><span>Abonnements (estimation par mois)</span><strong>{{ eur(mrr) }}</strong><small>d'après le dernier prélèvement</small></div>
+  <div class="stat"><span>Crédits non utilisés</span><strong>{{ credits_left }}</strong><small>vidéos déjà payées, encore à fabriquer</small></div>
   <div class="stat"><span>Vidéos en fabrication</span><strong>{{ in_progress }}</strong></div>
 </div>
 
@@ -53,9 +55,9 @@
 
 <div class="grid2">
   <div class="card">
-    <h2>Clients par forfait</h2>
+    <h2>Clients</h2>
     <table class="table"><tbody>
-      {% for key, n in by_plan.items() %}<tr><td>{{ plan_name(key) }}</td><td class="num">{{ n }}</td></tr>{% endfor %}
+      {% for label, n in clients_stats.items() %}<tr><td>{{ label }}</td><td class="num">{{ n }}</td></tr>{% endfor %}
       <tr><td>Partenaires actifs</td><td class="num">{{ partners_active }}</td></tr>
     </tbody></table>
   </div>

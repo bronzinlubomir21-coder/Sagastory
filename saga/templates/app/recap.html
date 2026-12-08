@@ -2,55 +2,78 @@
 {% import "partials/macros.html" as m with context %}
 {% block title %}{{ _("Récapitulatif") }} · SagaStory{% endblock %}
 {% block main %}
+{% set quality = '720p' if o.tier == 'standard' else ('1080p premium' if o.tier == 'premium' else '1080p') %}
+{% set what = _("{n} vidéo {f}", n=o.qty, f=formule_name(o.tier)) if o.qty == 1 else _("{n} vidéos {f}", n=o.qty, f=formule_name(o.tier)) %}
 <section class="wrap narrow pad">
-  <p class="eyebrow"><a href="/app/abonnement">{{ _("Abonnement") }}</a></p>
+  <p class="eyebrow"><a href="/app/boutique">{{ _("Boutique") }}</a></p>
   <h1>{{ _("Récapitulatif") }}</h1>
   <div class="card">
-    {% if kind == 'pack' %}
-      <h2>{{ _("5 vidéos en 1080p") if pack.tier == 'hd' else _("5 vidéos premium") }}</h2>
-      <p><span class="price">{{ eur(pack.price_cents) }}</span> <span class="muted">{{ _("une seule fois") }}</span></p>
-      <p class="muted">{{ _("Valables 12 mois, en plus de ton forfait, sans filigrane, jusqu'à {s} secondes.", s=tier.max_seconds) }}</p>
+    <h2>{{ what }}{% if o.recurring %} <span class="muted">{{ each(o.interval) }}</span>{% endif %}</h2>
+    <ul class="ticks">
+      <li>{{ _("Qualité {q}, jusqu'à {s} secondes par vidéo", q=quality, s=tier_info.max_seconds) }}</li>
+      {% if o.tier == 'premium' %}<li>{{ _("Images haut de gamme, voix expressives, fabrication prioritaire") }}</li>{% endif %}
+      <li>{{ _("Sans filigrane, choix de la voix") }}</li>
+      <li>{{ _("Crédits sans date limite : une vidéo fabriquée utilise un crédit") }}</li>
+    </ul>
+    <p><span class="muted">{{ _("Prix d'une vidéo :") }}</span> {{ eur(o.unit) }}</p>
+
+    {% if o.percent %}
+      <p class="ok">{% if o.partner %}{{ _("Avantage partenaire : -{p} %", p=o.percent) }}{% else %}{{ _("Code {code} : -{p} %", code=o.promo.code, p=o.percent) }}{% endif %}</p>
+    {% elif o.promo %}
+      <p class="ok">{{ _("Code {code} appliqué.", code=o.promo.code) }}</p>
+    {% endif %}
+
+    {% if not o.recurring %}
+      <p><span class="muted">{{ _("À payer aujourd'hui :") }}</span> <strong class="price">{{ eur(o.total) }}</strong>{% if o.percent %} <s class="muted">{{ eur(o.regular) }}</s>{% endif %}</p>
+      <p class="muted small">{{ _("Paiement unique. Les vidéos s'ajoutent à tes crédits dès le paiement.") }}</p>
     {% else %}
-      <h2>{{ _("Forfait {plan}", plan=plan_name(plan.key)) }}</h2>
-      {{ m.plan_features(plan, tier) }}
-      {% if partner %}
-        <p class="notice">{{ _("Offert jusqu'au {date}. Ta carte sera enregistrée et le premier prélèvement aura lieu à cette date.", date=date(partner.free_until)) }}
-        {% if partner.end_choice in ('temp_discount', 'lifetime_discount') %}{{ _("Ta réduction partenaire de {p} % s'appliquera ensuite.", p=partner.end_percent) }}{% endif %}</p>
-      {% else %}
-        <p class="offer">{{ offer }}</p>
-        {% if trial_days %}
-        <p class="notice notice-trial"><strong>{{ _("Essai gratuit de {n} jours", n=trial_days) }}</strong><br>
-          {{ _("Ta carte est enregistrée aujourd'hui, sans prélèvement. Le premier paiement de {amount} aura lieu le {d}, sauf si tu résilies avant.", amount=eur(today), d=date(trial_end)) }}
-          {{ _("Pendant l'essai : {n} vidéo.", n=trial_videos) if trial_videos == 1 else _("Pendant l'essai : {n} vidéos.", n=trial_videos) }}</p>
-        <p><span class="muted">{{ _("À payer aujourd'hui :") }}</span> <strong>{{ eur(0) }}</strong></p>
-        {% else %}
-        <p><span class="muted">{{ _("À payer aujourd'hui :") }}</span> <strong>{{ eur(today) }}</strong></p>
-        {% endif %}
-        <form method="get" class="form inline">
-          <input type="hidden" name="plan" value="{{ plan.key }}">
-          <label class="grow">{{ _("Code promo") }}<input type="text" name="code" value="{{ code }}" autocapitalize="characters" maxlength="40"></label>
-          <button class="btn btn-ghost btn-sm" type="submit">{{ _("Appliquer") }}</button>
-        </form>
-        {% if error %}<p class="field-error">{{ _(error) }}</p>{% elif promo %}<p class="ok">{{ _("Code {code} appliqué.", code=promo.code) }}</p>{% endif %}
-        <p class="muted small">{{ _("Sans engagement : résiliable en 3 clics, effet à la fin du mois payé.") }}</p>
+      <p class="offer">
+        {% if o.percent and o.months %}{{ _("{amount} {per} pendant {m} mois, puis {regular} {per}", amount=eur(o.total), per=per(o.interval), m=o.months, regular=eur(o.regular)) }}
+        {% elif o.percent %}{{ _("{amount} {per} au lieu de {regular}", amount=eur(o.total), per=per(o.interval), regular=eur(o.regular)) }}
+        {% else %}{{ eur(o.total) }} {{ per(o.interval) }}{% endif %}</p>
+      <p><span class="muted">{{ _("À payer aujourd'hui (premier prélèvement) :") }}</span> <strong class="price">{{ eur(o.total) }}</strong></p>
+      <ul class="ticks">
+        <li>{{ _("À chaque prélèvement, {what} s'ajoutent à tes crédits.", what=what) }}</li>
+        <li>{{ _("Les crédits s'additionnent : ceux qu'il te reste ne sont jamais perdus.") }}</li>
+        <li>{{ _("Sans engagement : tu arrêtes en 2 clics depuis la Boutique. Plus aucun prélèvement, et tu gardes tes crédits.") }}</li>
+      </ul>
+      {% if current %}
+        <p class="notice notice-warn">{{ _("Tu as déjà un abonnement : {what} {each}. Le nouveau le remplace : l'ancien s'arrête dès le paiement du nouveau, et tu gardes tous tes crédits.", what=(_("{n} vidéo {f}", n=current.qty, f=formule_name(current.tier)) if current.qty == 1 else _("{n} vidéos {f}", n=current.qty, f=formule_name(current.tier))), each=each(current.interval)) }}</p>
       {% endif %}
     {% endif %}
+
+    {% if not o.partner %}
+    <form method="get" class="form inline">
+      <input type="hidden" name="tier" value="{{ o.tier }}"><input type="hidden" name="qty" value="{{ o.qty }}">
+      <input type="hidden" name="mode" value="{{ 'abonnement' if o.recurring else 'unique' }}">
+      {% if o.recurring %}<input type="hidden" name="interval" value="{{ o.interval }}">{% endif %}
+      <label class="grow">{{ _("Code promo") }}<input type="text" name="code" value="{{ o.code }}" autocapitalize="characters" maxlength="40"></label>
+      <button class="btn btn-ghost btn-sm" type="submit">{{ _("Appliquer") }}</button>
+    </form>
+    {% endif %}
+    {% if o.error %}<p class="field-error">{{ _(o.error) }}</p>{% endif %}
   </div>
-  {% if ready %}
-  <form method="post" action="/app/abonnement/payer" class="form">
+
+  {% if ready and not o.error %}
+  <form method="post" action="/app/boutique/payer" class="form">
     {{ m.csrf_field() }}
-    {% if kind == 'pack' %}<input type="hidden" name="pack" value="{{ pack.key }}">{% else %}<input type="hidden" name="plan" value="{{ plan.key }}"><input type="hidden" name="code" value="{{ code if promo else '' }}">{% endif %}
+    <input type="hidden" name="tier" value="{{ o.tier }}"><input type="hidden" name="qty" value="{{ o.qty }}">
+    <input type="hidden" name="mode" value="{{ 'abonnement' if o.recurring else 'unique' }}">
+    {% if o.recurring %}<input type="hidden" name="interval" value="{{ o.interval }}">{% endif %}
+    <input type="hidden" name="code" value="{{ o.promo.code if o.promo else '' }}">
     <label class="check"><input type="checkbox" name="cgv" value="1" required> <span>{{ _("J'accepte les <a href=\"{cgv}\">conditions générales de vente</a>.", cgv='/' ~ lang ~ '/cgv')|safe }}</span></label>
     {% if user.is_business %}
     <label class="check"><input type="checkbox" name="waiver" value="1" required> {{ _("J'achète pour les besoins de mon entreprise ({company}). Je sais que le droit de rétractation des particuliers ne s'applique pas aux achats professionnels.", company=user.company_name) }}</label>
     {% else %}
-    <label class="check"><input type="checkbox" name="waiver" value="1" required> {{ _("Je demande à profiter du service tout de suite et je reconnais perdre mon droit de rétractation de 14 jours dès que ma première vidéo est fabriquée.") }}</label>
+    <label class="check"><input type="checkbox" name="waiver" value="1" required> {{ _("Je veux pouvoir utiliser mes vidéos tout de suite. Je reconnais perdre mon droit de rétractation de 14 jours sur un achat dès que je fabrique une vidéo avec ses crédits.") }}</label>
     {% endif %}
+    {% if not payments_on %}<p class="notice notice-warn">{{ _("Les paiements ne sont pas accessibles momentanément suite à des problèmes techniques. Merci de bien vouloir nous excuser pour la gêne occasionnée.") }}</p>{% endif %}
     <button class="btn btn-lg btn-block" type="submit">{{ _("Continuer vers le paiement sécurisé") }}</button>
     <p class="muted small center">{{ _("Paiement par carte avec Stripe. SagaStory ne voit jamais ton numéro de carte.") }}</p>
   </form>
-  {% else %}
+  {% elif not ready %}
     <p class="notice">{{ _("Le paiement en ligne ouvre très bientôt.") }}</p>
   {% endif %}
+  <p class="center"><a href="/app/boutique">{{ _("Changer ma commande") }}</a></p>
 </section>
 {% endblock %}

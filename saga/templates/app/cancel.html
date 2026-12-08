@@ -1,27 +1,22 @@
 {% extends "base.html" %}
 {% import "partials/macros.html" as m with context %}
-{% block title %}{{ _("Résilier") }} · SagaStory{% endblock %}
+{% block title %}{{ _("Arrêter mon abonnement") }} · SagaStory{% endblock %}
 {% block main %}
 <section class="wrap narrow pad">
-  <p class="eyebrow"><a href="/app/abonnement">{{ _("Abonnement") }}</a></p>
-  <h1>{{ _("Résilier mon abonnement") }}</h1>
+  <p class="eyebrow"><a href="/app/boutique">{{ _("Boutique") }}</a></p>
+  <h1>{{ _("Arrêter mon abonnement") }}</h1>
   <div class="card">
+    <p><strong>{{ _("{n} vidéo {f}", n=sub.qty, f=formule_name(sub.tier)) if sub.qty == 1 else _("{n} vidéos {f}", n=sub.qty, f=formule_name(sub.tier)) }}</strong> {{ each(sub.interval) }}</p>
     <ul class="ticks">
-      {% if trial %}
-      <li>{{ _("Tu es en essai gratuit : tu ne seras pas prélevé.") }}</li>
-      <li>{{ _("Ton essai du forfait {plan} reste actif jusqu'au {date}.", plan=plan_name(user.sub_plan), date=date(user.sub_period_end)) }}</li>
-      <li>{{ _("Ensuite, ton compte repasse en Gratuit. Si tu reprends un abonnement plus tard, il sera payé dès le premier jour (l'essai gratuit n'est offert qu'une fois).") }}</li>
-      {% else %}
-      <li>{{ _("Ton forfait {plan} reste actif jusqu'au {date}.", plan=plan_name(user.sub_plan), date=date(user.sub_period_end)) }}</li>
-      <li>{{ _("Ensuite, ton compte repasse en Gratuit : plus aucun prélèvement.") }}</li>
-      {% endif %}
-      <li>{{ _("Tes vidéos en trop restent disponibles 30 jours : télécharge celles que tu veux garder.") }}</li>
+      <li>{{ _("L'arrêt est immédiat : plus aucun prélèvement.") }}</li>
+      <li>{{ _("Tu gardes tous tes crédits ({n} vidéo(s)) : utilisables quand tu veux, sans date limite.", n=q.packs) }}</li>
+      <li>{{ _("Tu peux reprendre un abonnement ou acheter des vidéos à tout moment.") }}</li>
     </ul>
   </div>
-  <form method="post" action="/app/abonnement/resilier" class="form">
+  <form method="post" action="/app/boutique/arreter" class="form">
     {{ m.csrf_field() }}
-    <button class="btn btn-danger btn-lg btn-block" type="submit">{{ _("Confirmer la résiliation") }}</button>
+    <button class="btn btn-danger btn-lg btn-block" type="submit">{{ _("Confirmer l'arrêt") }}</button>
   </form>
-  <p class="center"><a href="/app/abonnement">{{ _("Garder mon abonnement") }}</a></p>
+  <p class="center"><a href="/app/boutique">{{ _("Garder mon abonnement") }}</a></p>
 </section>
 {% endblock %}

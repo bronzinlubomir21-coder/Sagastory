@@ -6,28 +6,21 @@
 
 {% macro csrf_field() -%}<input type="hidden" name="csrf" value="{{ csrf }}">{%- endmacro %}
 
-{% macro plan_features(plan, tier) -%}
+{% macro formule_features(t, tier) -%}
 <ul class="ticks">
-  <li>{{ _("{n} vidéo par mois", n=plan.monthly_videos) if plan.monthly_videos == 1 else _("{n} vidéos par mois", n=plan.monthly_videos) }}</li>
-  <li>{{ _("{n} vidéo gardée", n=plan.stored_videos) if plan.stored_videos == 1 else _("{n} vidéos gardées", n=plan.stored_videos) }}</li>
-  <li>{{ _("Jusqu'à {s} secondes", s=tier.max_seconds) }}</li>
-  {% if tier.key == 'premium' %}
+  {% if t == 'premium' %}
     <li>{{ _("1080p premium : images haut de gamme, 2× plus d'images par minute") }}</li>
     <li>{{ _("Voix expressives") }}</li>
-  {% elif tier.key == 'hd' %}
+  {% elif t == 'hd' %}
     <li>{{ _("Qualité 1080p") }}</li>
   {% else %}
     <li>{{ _("Qualité 720p") }}</li>
   {% endif %}
-  {% if plan.watermark %}<li class="minus">{{ _("Filigrane « Fait avec SagaStory »") }}</li>{% else %}<li>{{ _("Sans filigrane") }}</li>{% endif %}
-  {% if plan.voice_choice %}<li>{{ _("Choix de la voix") }}</li>{% endif %}
-  {% if plan.priority %}<li>{{ _("Fabrication prioritaire") }}</li>{% endif %}
-  {% if plan.key == 'free' %}<li class="minus">{{ _("Vidéo effacée après 7 jours") }}</li>{% endif %}
+  <li>{{ _("Jusqu'à {s} secondes par vidéo", s=tier.max_seconds) }}</li>
+  <li>{{ _("Sans filigrane") }}</li>
+  <li>{{ _("Choix de la voix") }}</li>
+  {% if t == 'premium' %}<li>{{ _("Fabrication prioritaire") }}</li>{% endif %}
 </ul>
-{%- endmacro %}
-
-{% macro plan_price(plan) -%}
-  {% if plan.price_cents %}<span class="price">{{ eur(plan.price_cents) }}</span><span class="per">{{ _("/mois") }}</span>{% else %}<span class="price">{{ eur(0) }}</span>{% endif %}
 {%- endmacro %}
 
 {# Champs d'un compte entreprise (inscription et page Compte) #}
@@ -70,10 +63,6 @@
   <label class="acc-chip"><input type="radio" name="account_type" value="business"{% if current == 'business' %} checked{% endif %}><span>{{ icon("briefcase") }} {{ _("Pour mon entreprise") if legend == "Je crée ce compte" else _("Professionnel") }}</span></label>
   <p class="hint">{{ _("Entreprise, indépendant, influenceur ou créateur avec un SIRET : choisis « Pour mon entreprise ».") if legend == "Je crée ce compte" else _("Entreprise, indépendant, influenceur ou créateur avec un SIRET : choisis « Professionnel ».") }}</p>
 </fieldset>
-{%- endmacro %}
-
-{% macro trial_tag(days) -%}
-  {% if days %}<p class="trial-tag">{{ icon("gift") }} {{ _("Essai gratuit de {n} jours", n=days) }}</p>{% endif %}
 {%- endmacro %}
 
 {# Affiche d'épisode verticale (illustration en aplats, aucune personne réelle) #}

@@ -80,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(myvoice.router)
     app.include_router(myvoice.public_router)
     app.include_router(billing.router)
+    app.include_router(billing.legacy_router)
     app.include_router(donate.router)
     app.include_router(admin.router)
     app.include_router(public.router)

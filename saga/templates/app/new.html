@@ -8,6 +8,7 @@
   {% if blocked %}<p class="notice notice-warn">{{ _(blocked) }}</p>{% endif %}
   {% if error %}<p class="notice notice-error" role="alert">{{ _(error) }}</p>{% endif %}
   {% if q.full %}<p class="notice notice-warn">{{ _("Ton espace est plein. Pour une nouvelle vidéo, supprime d'abord une ancienne (télécharge-la avant).") }} <a href="/app/espace-plein">{{ _("Libérer de la place") }}</a></p>{% endif %}
+  {% if no_video %}<p class="notice notice-warn">{{ _("Tu n'as plus de vidéo disponible : ta vidéo gratuite du mois est utilisée et tu n'as pas de crédit.") }} <a href="/app/boutique">{{ _("Ajouter des vidéos") }}</a></p>{% endif %}
   <form method="post" class="form">
     {{ m.csrf_field() }}
     <label>{{ _("Ton idée, en une phrase") }}
@@ -27,13 +28,22 @@
       <label class="format"><input type="radio" name="kind" value="single"{% if kind == 'single' %} checked{% endif %}>
         <span><strong>{{ _("Une vidéo seule") }}</strong><small>{{ _("Une histoire complète, avec sa fin, en une seule vidéo.") }}</small></span></label>
     </fieldset>
+    {% if uses|length > 1 %}
+      <fieldset class="formats"><legend>{{ _("Payer la vidéo avec") }}</legend>
+        {% for u in uses %}<label class="format"><input type="radio" name="use" value="{{ u.key }}"{% if u.key == use %} checked{% endif %}>
+          <span><strong>{{ u.label }}</strong><small>{{ u.count }}</small></span></label>{% endfor %}
+      </fieldset>
+    {% elif uses %}
+      <input type="hidden" name="use" value="{{ uses[0].key }}">
+      <p class="muted small">{{ _("Cette vidéo utilise : {what} ({n}).", what=uses[0].label, n=uses[0].count) }}</p>
+    {% endif %}
     <label>{{ _("Langue de l'histoire") }}
       <select name="language">
         {% for code, name in languages.items() %}<option value="{{ code }}"{% if code == language %} selected{% endif %}>{{ name }}</option>{% endfor %}
       </select></label>
     {% if voice_choice %}
       {{ m.voice_select(voices, voice_info, default_voice, voice) }}
-      <p class="muted small">{{ _("Cette voix est celle du narrateur. Les personnages qui parlent ont chacun leur propre voix, toujours différente.") }}</p>
+      <p class="muted small">{{ _("Cette voix est celle du narrateur. Les personnages qui parlent ont chacun leur propre voix, toujours différente.") }}{% if voice_credit_only %} {{ _("Le choix de la voix vaut pour une vidéo payée avec un crédit.") }}{% endif %}</p>
     {% else %}
       <p class="muted small">{{ _("Les personnages qui parlent ont chacun leur propre voix, différente de celle du narrateur.") }}</p>
     {% endif %}
@@ -47,8 +57,8 @@
     {% elif own_allowed %}
       <p class="muted small"><a href="/app/ma-voix">{{ _("Raconter avec ta propre voix ? Enregistre-la en 3 minutes.") }}</a></p>
     {% endif %}
-    <p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=('720p' if tier.key == 'standard' else ('1080p premium' if tier.key == 'premium' else '1080p'))) }}</p>
-    <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full %} disabled{% endif %}>{{ _("Fabriquer la vidéo") }}</button>
+    {% if user.is_admin %}<p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=('720p' if tier.key == 'standard' else ('1080p premium' if tier.key == 'premium' else '1080p'))) }}</p>{% endif %}
+    <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full or no_video %} disabled{% endif %}>{{ _("Fabriquer la vidéo") }}</button>
   </form>
 </section>
 {% endblock %}

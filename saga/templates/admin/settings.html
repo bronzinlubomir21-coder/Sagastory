@@ -57,6 +57,16 @@
 </details>
 
 <details class="card">
+  <summary>Boutique : prix d'une vidéo</summary>
+  <form method="post" class="form">
+    {{ m.csrf_field() }}<input type="hidden" name="group" value="boutique">
+    <div class="row">{{ text('shop_price_standard', 'Standard (720p, 30 s) : € TTC') }}{{ text('shop_price_hd', 'HD (1080p, 60 s) : € TTC') }}{{ text('shop_price_premium', 'Pro (1080p premium, 90 s) : € TTC') }}</div>
+    <p class="hint">Le même prix par vidéo vaut pour l'achat unique et l'abonnement. Un nouveau prix s'applique aux achats suivants ; les abonnements en cours gardent leur prix (une hausse doit leur être annoncée 30 jours avant, voir les CGV).</p>
+    <button class="btn btn-sm" type="submit">Enregistrer</button>
+  </form>
+</details>
+
+<details class="card">
   <summary>Site</summary>
   <form method="post" class="form">
     {{ m.csrf_field() }}<input type="hidden" name="group" value="site">
@@ -73,10 +83,10 @@
   <summary>Paiement (Stripe)</summary>
   <ol class="numbered small">
     <li>Enregistre la clé secrète Stripe dans « Clés des fournisseurs ».</li>
-    <li>Clique sur « Initialiser Stripe » : les forfaits, les packs, le webhook et le portail client sont créés.</li>
+    <li>Clique sur « Initialiser Stripe » : les produits de la boutique (un par formule), le webhook et le portail client sont créés.</li>
   </ol>
   <p class="small">Adresse du webhook : <code>{{ webhook_url }}</code></p>
-  <ul class="plain small">{% for key, pid in stripe_prices.items() %}<li>{{ key }} : {{ pid or '—' }}</li>{% endfor %}</ul>
+  <ul class="plain small">{% for t, pid in stripe_products.items() %}<li>Produit {{ formule_name(t) }} : {{ pid or '—' }}</li>{% endfor %}</ul>
   <form method="post" action="/admin/reglages/stripe">{{ m.csrf_field() }}<button class="btn btn-sm" type="submit">Initialiser Stripe</button></form>
 </details>
 

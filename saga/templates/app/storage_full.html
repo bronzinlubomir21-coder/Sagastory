@@ -4,7 +4,7 @@
 {% block main %}
 <section class="wrap narrow pad">
   <h1>{{ _("Ton espace est plein") }}</h1>
-  <p class="lead">{{ _("Ton forfait garde {n} vidéo(s). Pour en fabriquer une nouvelle, supprime d'abord une ancienne vidéo.", n=q.limit) }}</p>
+  <p class="lead">{{ _("Ton espace garde {n} vidéo(s). Pour en fabriquer une nouvelle, supprime d'abord une ancienne vidéo.", n=q.limit) }}</p>
   <p class="notice notice-warn"><strong>{{ _("Télécharge ta vidéo d'abord") }}</strong> : {{ _("une vidéo supprimée ne peut pas revenir.") }}</p>
   {% if not q.full %}
     <p class="notice">{{ _("Tu as de nouveau de la place.") }}
@@ -27,6 +27,6 @@
       </li>
     {% endfor %}
   </ul>
-  <p class="muted">{{ _("Besoin de plus de place ?") }} <a href="/app/abonnement">{{ _("Voir les forfaits") }}</a></p>
+  {% if not user.ever_paid %}<p class="muted">{{ _("Besoin de plus de place ? Dès ton premier achat dans la Boutique, ton espace passe à 50 vidéos.") }} <a href="/app/boutique">{{ _("Voir la Boutique") }}</a></p>{% endif %}
 </section>
 {% endblock %}

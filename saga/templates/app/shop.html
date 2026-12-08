@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Boutique") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <h1>{{ _("Boutique") }}</h1>
+  <p class="lead">{{ _("Choisis ta formule, le nombre de vidéos, puis un achat unique ou un abonnement. Chaque vidéo achetée devient un crédit, sans date limite.") }}</p>
+  {% if not ready %}<p class="notice">{{ _("Le paiement en ligne ouvre très bientôt.") }}</p>{% endif %}
+  {% if ready and not payments_on %}<p class="notice notice-warn" role="status">{{ _("Les paiements ne sont pas accessibles momentanément suite à des problèmes techniques. Merci de bien vouloir nous excuser pour la gêne occasionnée.") }}{% if sub %} {{ _("Ton abonnement en cours continue normalement.") }}{% endif %}</p>{% endif %}
+
+  <div class="card wallet">
+    <h2>{{ _("Mes vidéos disponibles") }}</h2>
+    <ul class="wallet-list">
+      {% for t in formules %}<li><span>{{ formule_name(t) }}</span><strong>{{ q.credits[t] }}</strong></li>{% endfor %}
+    </ul>
+    {% if q.plan.key == 'free' %}
+      <p class="muted small">{{ _("En plus : ta vidéo gratuite du mois (720p, avec filigrane) : {n} restante.", n=q.remaining) }}</p>
+    {% elif q.plan.key != 'admin' %}
+      <p class="muted small">{{ _("En plus : les vidéos de ton forfait offert {plan} ce mois-ci : {n}.", plan=plan_name(q.plan.key), n=('∞' if q.remaining is none else q.remaining)) }}{% if user.comp_until %} {{ _("Offert jusqu'au {date}.", date=date(user.comp_until)) }}{% endif %}</p>
+    {% endif %}
+    {% if unlimited %}<p class="notice">{{ _("Ton forfait Pro est sans limite : vidéos et stockage illimités.") }}</p>{% endif %}
+    {% if partner_percent %}<p class="notice">{{ _("Avantage partenaire : -{p} % sur tes achats.", p=partner_percent) }}{% if partner_months %} {{ _("Encore {n} mois.", n=partner_months) }}{% endif %}</p>{% endif %}
+  </div>
+
+  {% if sub %}
+  <div class="card current">
+    <h2>{{ _("Mon abonnement") }}</h2>
+    <p><strong>{{ _("{n} vidéo {f}", n=sub.qty, f=formule_name(sub.tier)) if sub.qty == 1 else _("{n} vidéos {f}", n=sub.qty, f=formule_name(sub.tier)) }}</strong> {{ each(sub.interval) }}</p>
+    {% if sub.past_due %}<p class="notice notice-error">{{ _("Le dernier prélèvement a échoué : mets à jour ta carte. Sans paiement sous 7 jours, l'abonnement s'arrête (tes crédits restent).") }} <a href="/app/boutique/portail">{{ _("Mettre à jour ma carte") }}</a></p>{% endif %}
+    {% if sub.next %}<p class="muted">{{ _("Prochain prélèvement le {date}.", date=date(sub.next)) }}</p>{% endif %}
+    {% if sub.amount is not none %}<p class="muted small">{{ _("Dernier prélèvement : {amount}.", amount=eur(sub.amount)) }}</p>{% endif %}
+    <p><a class="link-danger" href="/app/boutique/arreter">{{ _("Arrêter mon abonnement") }}</a></p>
+  </div>
+  {% endif %}
+
+  {% if ready %}
+  <form method="get" action="/app/boutique/recap" class="form shop" data-shop
+        data-lang="{{ lang }}" data-label-once="{{ _('Total : {amount}') }}"
+        data-label-day="{{ _('{amount} par jour') }}" data-label-week="{{ _('{amount} par semaine') }}"
+        data-label-month="{{ _('{amount} par mois') }}" data-label-detail="{{ _('{n} × {unit}') }}">
+    <fieldset class="formats">
+      <legend>{{ _("1. Ta formule") }}</legend>
+      {% for t in formules %}{% set tier = tiers[t] %}
+      <label class="format fcard">
+        <input type="radio" name="tier" value="{{ t }}" data-price="{{ prices[t] }}"{% if t == selected %} checked{% endif %}>
+        <span>
+          <span class="fcard-head"><strong>{{ formule_name(t) }}</strong><span class="fcard-price">{{ eur(prices[t]) }} <small>{{ _("par vidéo") }}</small></span></span>
+          <small>{% if t == 'premium' %}{{ _("1080p premium · jusqu'à {s} secondes · images haut de gamme, voix expressives, fabrication prioritaire", s=tier.max_seconds) }}{% elif t == 'hd' %}{{ _("1080p · jusqu'à {s} secondes", s=tier.max_seconds) }}{% else %}{{ _("720p · jusqu'à {s} secondes", s=tier.max_seconds) }}{% endif %}</small>
+        </span>
+      </label>
+      {% endfor %}
+      <p class="hint">{{ _("Toutes les formules : sans filigrane, choix de la voix, vidéos gardées dans ton espace.") }}</p>
+    </fieldset>
+
+    <fieldset class="formats">
+      <legend>{{ _("2. Nombre de vidéos") }}</legend>
+      <div class="stepper">
+        <button type="button" class="btn btn-ghost" data-step="-1" aria-label="{{ _('Une vidéo de moins') }}">−</button>
+        <input type="number" name="qty" value="1" min="1" max="{{ max_qty }}" step="1" inputmode="numeric" required aria-label="{{ _('Nombre de vidéos') }}">
+        <button type="button" class="btn btn-ghost" data-step="1" aria-label="{{ _('Une vidéo de plus') }}">+</button>
+      </div>
+      <p class="hint">{{ _("De 1 à {n} vidéos par achat.", n=max_qty) }}</p>
+    </fieldset>
+
+    <fieldset class="formats">
+      <legend>{{ _("3. Achat unique ou abonnement") }}</legend>
+      <label class="format"><input type="radio" name="mode" value="unique" checked>
+        <span><strong>{{ _("Achat unique") }}</strong><small>{{ _("Tu paies une fois. Les vidéos s'ajoutent à tes crédits. Quand elles sont utilisées, tu en rachètes si tu veux.") }}</small></span></label>
+      <label class="format"><input type="radio" name="mode" value="abonnement">
+        <span><strong>{{ _("Abonnement") }}</strong><small>{{ _("Le même achat revient automatiquement chaque jour, chaque semaine ou chaque mois, et les vidéos s'ajoutent à celles qu'il te reste. Tu arrêtes quand tu veux : tes crédits restent à toi.") }}</small></span></label>
+      <div class="choices shop-every" role="radiogroup" aria-label="{{ _('Fréquence') }}">
+        <span class="shop-every-title">{{ _("Fréquence") }}</span>
+        {% for i in intervals %}<label><input type="radio" name="interval" value="{{ i }}"{% if i == 'month' %} checked{% endif %}> {{ each(i)|capitalize }}</label>{% endfor %}
+      </div>
+    </fieldset>
+
+    <p class="shop-total" data-total aria-live="polite" hidden><strong data-total-main></strong> <span class="muted small" data-total-detail></span></p>
+    <button class="btn btn-lg btn-block" type="submit">{{ _("Voir le récapitulatif") }}</button>
+    <p class="muted small center">{{ _("Prix TTC. Tu verras le total et pourras ajouter un code promo avant de payer.") }}</p>
+  </form>
+  {% endif %}
+
+  <p class="card donate-hint">{{ icon("heart") }} {{ _("Tu aimes SagaStory ?") }} <a href="/app/soutenir">{{ _("Soutiens le projet avec un don") }}</a></p>
+
+  {% if invoices or user.stripe_customer_id %}
+  <h2>{{ _("Factures") }}</h2>
+  {% if invoices %}
+    <table class="table">
+      <thead><tr><th>{{ _("Date") }}</th><th>{{ _("Montant") }}</th><th>{{ _("Statut") }}</th><th></th></tr></thead>
+      <tbody>{% for i in invoices %}<tr><td>{{ date(i.date) }}</td><td>{{ eur(i.amount) }}</td>
+        <td>{{ _("Payée") if i.status == 'paid' else _("À payer") }}</td>
+        <td>{% if i.pdf %}<a href="{{ i.pdf }}">PDF</a>{% elif i.url %}<a href="{{ i.url }}">{{ _("Voir") }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+  {% endif %}
+  <p><a class="btn btn-ghost btn-sm" href="/app/boutique/portail">{{ _("Carte bancaire et factures") }}</a></p>
+  {% endif %}
+</section>
+{% endblock %}
