@@ -86,6 +86,7 @@ def quota_view(db: Session, user: User) -> dict:
         "limit": account.storage_limit(user),
         "full": account.storage_full(db, user),
         "sub": account.has_credit_sub(user),
+        "unlimited": account.unlimited_tier(user),
     }
 
 
@@ -108,17 +109,19 @@ def launch(db: Session, user: User, story: Story, prompt: str, reservation: acco
            final: bool = False) -> Episode:
     ep = stories.create_episode(db, user, story, prompt, reservation, final=final)
     db.commit()
-    # Fabrication prioritaire : forfait qui la donne, ou crédit de la formule Pro
-    priority = account.effective_plan(user).priority or (reservation.source == "pack" and reservation.tier == "premium")
+    # Fabrication prioritaire : forfait qui la donne, ou vidéo de la formule Pro (crédit ou création illimitée)
+    priority = account.effective_plan(user).priority or (reservation.source in account.PAID_SOURCES
+                                                         and reservation.tier == "premium")
     enqueue_episode(ep.id, priority=priority)
     return ep
 
 
 def voice_allowed(user: User, reservation: account.Reservation | None = None) -> bool:
-    """Choix de la voix : avec un forfait qui le permet, ou pour une vidéo payée avec un crédit."""
+    """Choix de la voix : avec un forfait qui le permet, ou pour une vidéo payée avec un crédit
+    (ou faite avec la création illimitée)."""
     if account.effective_plan(user).voice_choice:
         return True
-    return reservation is not None and reservation.source == "pack"
+    return reservation is not None and reservation.source in account.PAID_SOURCES
 
 
 def use_options(db: Session, user: User, lang: str, prefer: str | None = None) -> tuple[list[dict], str]:
@@ -138,7 +141,11 @@ def use_options(db: Session, user: User, lang: str, prefer: str | None = None) -
     for c in options:
         tier = TIERS[c.tier]
         quality = "720p" if c.tier == "standard" else ("1080p premium" if c.tier == "premium" else "1080p")
-        if c.is_credit:
+        if c.is_unlimited:
+            label = translate(lang, "Création illimitée {f} · {q}, {s} s", f=formule_name(c.tier, lang),
+                              q=quality, s=tier.max_seconds)
+            count = "∞"
+        elif c.is_credit:
             label = translate(lang, "Crédit {f} · {q}, {s} s", f=formule_name(c.key, lang), q=quality,
                               s=tier.max_seconds)
             count = left(c.count, False)
@@ -210,12 +217,14 @@ def voice_sample(request: Request, voice: str, lang: str, db: Session = Depends(
 def _new_form(request: Request, db: Session, user: User, error: str | None = None, status: int = 200, **values):
     plan = account.effective_plan(user)
     uses, use_default = use_options(db, user, request.state.lang)
-    credits = any(u["key"] != "plan" for u in uses)
+    credits = any(u["key"] != "plan" for u in uses)  # crédit ou création illimitée : voix au choix
+    with_free = any(u["key"] == "plan" for u in uses)
     return render(request, "app/new.html", status_code=status, error=error, q=quota_view(db, user),
                   genres=enabled_genres(db), languages=STORY_LANGUAGES, voices=VOICES, voice_info=VOICE_INFO,
                   default_voice=DEFAULT_VOICE, uses=uses, use=values.get("use") or use_default,
                   no_video=not uses and not user.is_admin,
-                  voice_choice=plan.voice_choice or credits, voice_credit_only=credits and not plan.voice_choice,
+                  voice_choice=plan.voice_choice or credits,
+                  voice_credit_only=credits and with_free and not plan.voice_choice,
                   tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
                   idea=values.get("idea", ""), genre=values.get("genre", ""),
                   language=values.get("language", user.lang), voice=values.get("voice", ""),
@@ -357,7 +366,7 @@ def continue_story(request: Request, episode_id: int, choice: int = Form(-1), en
         reservation = account.reserve(db, user, prefer=ep.tier)  # choix plus disponible : le choix par défaut
     if reservation is None:
         return render(request, "app/notice.html", status_code=402, title="Plus de vidéo disponible",
-                      text="Une suite compte pour 1 vidéo. Ajoute des vidéos dans la Boutique : tu choisis "
+                      text="Chaque épisode compte pour 1 vidéo. Ajoute des vidéos dans la Boutique : tu choisis "
                            "la formule et le nombre.", back="/app/boutique")
     if choice >= 0:
         chosen = options[choice]

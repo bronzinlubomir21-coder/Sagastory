@@ -20,7 +20,8 @@ from ..models import (AuditLog, ContactMessage, CostEntry, Donation, Episode, In
 from ..pipeline import aivideo, costs
 from ..pipeline.providers import providers
 from ..pipeline.queue import enqueue_episode
-from ..plans import DEFAULT_VOICE, FORMULES, GENRES, PAID_PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICES
+from ..plans import (DEFAULT_VOICE, FORMULES, GENRES, PAID_PLANS, PAID_STORAGE, STORY_LANGUAGES, TIERS,
+                     VOICE_INFO, VOICES)
 from ..security import mask
 from ..services import account, billing, deletion, early, partners, promo, shop, stories
 from ..web import csrf_guard, redirect, render, require_admin
@@ -278,8 +279,8 @@ def client_detail(request: Request, user_id: int, db: Session = Depends(get_db),
                   partner=partner, plan_key=account.effective_plan_key(user),
                   used=account.used_plan_videos(db, user), remaining=account.remaining_plan_videos(db, user),
                   spent=spent, paid_plans=PAID_PLANS, end_choices=partners.END_CHOICES,
-                  unlimited_now=account.is_unlimited(user), storage_limit=account.storage_limit(user),
-                  stored=len(account.stored_episodes(db, user)), unlimited_plan=account.UNLIMITED_PLAN,
+                  unlimited_tier=account.unlimited_tier(user), storage_limit=account.storage_limit(user),
+                  stored=len(account.stored_episodes(db, user)), max_gift=account.MAX_GIFT, paid_storage=PAID_STORAGE,
                   credits=account.credits_by_tier(db, user), formules=FORMULES, never=account.NEVER)
 
 
@@ -298,6 +299,23 @@ def set_comp_plan(request: Request, user_id: int, plan: str = Form(""), until: s
     audit.log(db, admin.email, "forfait_modifie", user.customer_no, forfait=plan or "aucun", jusqu_au=until or "")
     db.commit()
     return redirect(f"/admin/clients/{user_id}", "admin_ok")
+
+
+@router.post("/clients/{user_id}/credits/offrir")
+def gift_credits(request: Request, user_id: int, tier: str = Form(""), qty: str = Form(""),
+                 db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """L'admin offre des crédits d'une formule : sans date limite, comme des crédits achetés."""
+    user = _client(db, user_id)
+    try:
+        n = int(qty.strip())
+    except ValueError:
+        n = 0
+    if user.is_admin or tier not in FORMULES or not 1 <= n <= account.MAX_GIFT:
+        return redirect(f"/admin/clients/{user.id}", "error")
+    account.gift_credits(db, user, tier, n)
+    audit.log(db, admin.email, "credits_offerts", user.customer_no, nombre=n, formule=tier)
+    db.commit()
+    return redirect(f"/admin/clients/{user.id}", "admin_ok")
 
 
 @router.post("/clients/{user_id}/credits/{pack_id}/retirer")
@@ -319,18 +337,19 @@ def remove_credits(request: Request, user_id: int, pack_id: int, confirm: str = 
 
 
 @router.post("/clients/{user_id}/illimite")
-def set_unlimited(request: Request, user_id: int, action: str = Form(""), db: Session = Depends(get_db),
-                  admin: User = Depends(require_admin)):
-    """Lève (ou remet) les limites de vidéos et de stockage d'un client Pro."""
+def set_unlimited(request: Request, user_id: int, action: str = Form(""), tier: str = Form(""),
+                  db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """Création illimitée dans une formule : les vidéos ne prennent pas de crédit et l'espace est
+    sans limite, jusqu'à ce que l'admin l'arrête."""
     user = _client(db, user_id)
     if user.is_admin:
         return redirect(f"/admin/clients/{user_id}")
-    if action == "on" and account.effective_plan_key(user) == account.UNLIMITED_PLAN:
-        user.unlimited = True
-        audit.log(db, admin.email, "limites_levees", user.customer_no)
-    elif action == "off":
-        user.unlimited = False
-        audit.log(db, admin.email, "limites_remises", user.customer_no)
+    if action == "on" and tier in FORMULES:
+        account.set_unlimited(user, tier)
+        audit.log(db, admin.email, "creation_illimitee", user.customer_no, formule=tier)
+    elif action == "off" and user.unlimited:
+        account.set_unlimited(user, None)
+        audit.log(db, admin.email, "creation_illimitee_arretee", user.customer_no)
     else:
         return redirect(f"/admin/clients/{user_id}", "error")
     db.commit()

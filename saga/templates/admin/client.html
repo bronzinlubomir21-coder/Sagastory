@@ -46,20 +46,29 @@
       <dt>Forfait offert</dt><dd>{% if c.comp_plan %}{{ plan_name(c.comp_plan) }} ({{ c.comp_reason }}){% if c.comp_until %} jusqu'au {{ date(c.comp_until) }}{% endif %}{% else %}—{% endif %}</dd>
       <dt>Vidéos du forfait ce mois-ci</dt><dd>{{ used }} utilisée(s), {{ remaining if remaining is not none else '∞' }} restante(s)</dd>
       <dt>Vidéos gardées</dt><dd>{{ stored }} / {{ storage_limit if storage_limit is not none else '∞' }}</dd>
-      <dt>Sans limite</dt><dd>{% if unlimited_now %}<strong>oui</strong> (vidéos et stockage illimités){% elif c.unlimited %}accordé, mais inactif : le client n'a plus le forfait Pro{% else %}non{% endif %}</dd>
+      <dt>Création illimitée</dt><dd>{% if unlimited_tier %}<strong>oui, en {{ formule_name(unlimited_tier) }}</strong> (vidéos sans crédit, espace sans limite){% else %}non{% endif %}</dd>
     </dl>
     {% if not c.is_admin %}
+    <form method="post" action="/admin/clients/{{ c.id }}/credits/offrir" class="form inline">
+      {{ m.csrf_field() }}
+      <label>Offrir des crédits
+        <select name="tier">{% for t in formules %}<option value="{{ t }}"{% if t == 'hd' %} selected{% endif %}>{{ formule_name(t) }}</option>{% endfor %}</select></label>
+      <label>Nombre<input type="number" name="qty" min="1" max="{{ max_gift }}" value="5" inputmode="numeric" required></label>
+      <button class="btn btn-sm" type="submit">Ajouter les crédits</button>
+    </form>
+    <p class="muted small">Offerts au client : sans date limite, comme des crédits achetés (1 crédit = 1 vidéo de la formule).</p>
     <form method="post" action="/admin/clients/{{ c.id }}/illimite" class="form inline">
       {{ m.csrf_field() }}
-      {% if c.unlimited %}
-        <button class="btn btn-sm btn-ghost" name="action" value="off">Remettre les limites normales</button>
-      {% elif plan_key == unlimited_plan %}
-        <button class="btn btn-sm" name="action" value="on">Enlever les limites de vidéos et de stockage</button>
+      <label>Création illimitée en
+        <select name="tier">{% for t in formules %}<option value="{{ t }}"{% if t == (unlimited_tier or 'premium') %} selected{% endif %}>{{ formule_name(t) }}</option>{% endfor %}</select></label>
+      {% if unlimited_tier %}
+        <button class="btn btn-sm" name="action" value="on">Changer la formule</button>
+        <button class="btn btn-sm btn-ghost" name="action" value="off">Arrêter la création illimitée</button>
       {% else %}
-        <p class="muted small">Les limites ne peuvent être levées que pour un client au forfait Pro.</p>
+        <button class="btn btn-sm" name="action" value="on">Activer</button>
       {% endif %}
     </form>
-    {% if c.unlimited %}<p class="muted small">Chaque vidéo coûte de l'IA : surveille la « Dépense IA » de ce client.</p>{% endif %}
+    <p class="muted small">{% if unlimited_tier %}Chaque vidéo coûte de l'IA : surveille la « Dépense IA » de ce client. {% endif %}Création illimitée : le client fait autant de vidéos qu'il veut dans cette formule, sans utiliser de crédit. À l'arrêt, il garde ses crédits et jusqu'à {{ paid_storage }} vidéos ; au-delà, les plus anciennes sont effacées après 30 jours.</p>
     {% endif %}
     {% if not c.is_admin %}
     <form method="post" action="/admin/clients/{{ c.id }}/acces" class="form inline">
@@ -84,18 +93,18 @@
 
 {% if partner %}<p class="notice">Partenaire {{ 'actif' if partner.active else 'terminé' }} : {{ plan_name(partner.plan) }} offert jusqu'au {{ date(partner.free_until) }}, puis « {{ end_choices[partner.end_choice] }} ». <a href="/admin/partenaires">Partenaires</a></p>{% endif %}
 {% if packs %}
-<h2>Achats de vidéos</h2>
+<h2>Crédits achetés ou offerts</h2>
 <table class="table">
   <thead><tr><th>Date</th><th>Origine</th><th>Formule</th><th>Utilisées</th><th>Payé</th><th>Valable</th><th></th></tr></thead>
   <tbody>
   {% for p in packs %}{% set left = p.credits_total - p.credits_used %}
     <tr><td>{{ date(p.purchased_at) }}</td>
-      <td>{{ {'achat': 'Achat unique', 'abonnement': 'Abonnement', 'pack_hd': 'Ancien pack', 'pack_premium': 'Ancien pack'}.get(p.kind, p.kind) }}</td>
+      <td>{{ {'achat': 'Achat unique', 'abonnement': 'Abonnement', 'offert': 'Offert (admin)', 'pack_hd': 'Ancien pack', 'pack_premium': 'Ancien pack'}.get(p.kind, p.kind) }}</td>
       <td>{{ formule_name(p.tier) if p.tier else ('HD' if p.kind == 'pack_hd' else 'Pro') }}</td>
       <td>{{ p.credits_used }} / {{ p.credits_total }}</td>
-      <td>{{ eur(p.amount_cents) if p.amount_cents is not none else '—' }}</td>
+      <td>{% if p.kind == 'offert' %}offert{% else %}{{ eur(p.amount_cents) if p.amount_cents is not none else '—' }}{% endif %}</td>
       <td>{{ 'sans date limite' if p.expires_at >= never else "jusqu'au " ~ date(p.expires_at) }}</td>
-      <td>{% if left > 0 %}<form method="post" action="/admin/clients/{{ c.id }}/credits/{{ p.id }}/retirer" class="form inline" data-confirm="Retirer les {{ left }} crédit(s) restant(s) de cet achat ? À faire seulement après un remboursement dans Stripe (rétractation).">
+      <td>{% if left > 0 %}<form method="post" action="/admin/clients/{{ c.id }}/credits/{{ p.id }}/retirer" class="form inline" data-confirm="{% if p.kind == 'offert' %}Retirer les {{ left }} crédit(s) offert(s) restant(s) ?{% else %}Retirer les {{ left }} crédit(s) restant(s) de cet achat ? À faire seulement après un remboursement dans Stripe (rétractation).{% endif %}">
         {{ m.csrf_field() }}<input type="hidden" name="confirm" value="1"><button class="btn btn-sm btn-ghost" type="submit">Retirer les {{ left }} restant(s)</button></form>{% endif %}</td></tr>
   {% endfor %}
   </tbody>

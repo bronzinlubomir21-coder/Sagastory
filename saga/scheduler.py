@@ -53,8 +53,9 @@ def enforce_storage(db: Session) -> int:
     """Espace de chaque client.
 
     Vidéo gratuite du mois : effacée après 7 jours (30 jours après la fin d'un forfait offert).
-    Vidéos payées avec des crédits, et vidéos d'un forfait en cours : gardées sans date, dans la
-    limite de l'espace ; au-delà, les plus anciennes en trop sont effacées après 30 jours.
+    Vidéos payées avec des crédits (ou faites avec la création illimitée), et vidéos d'un forfait en
+    cours : gardées sans date, dans la limite de l'espace ; au-delà, les plus anciennes en trop sont
+    effacées après 30 jours.
     """
     now = utcnow()
     count = 0
@@ -62,7 +63,7 @@ def enforce_storage(db: Session) -> int:
         plan = account.effective_plan(user, now)
         done = [e for e in account.stored_episodes(db, user) if e.status == "done"]
         for ep in done:
-            if ep.quota_source == "pack" or plan.key != "free":
+            if ep.quota_source in account.PAID_SOURCES or plan.key != "free":
                 ep.expires_at = None
             elif ep.expires_at is None:
                 start = user.paid_ended_at or now

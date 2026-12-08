@@ -7,6 +7,9 @@
     <div><span class="muted small">{{ _("Forfait offert {plan} : vidéos ce mois-ci", plan=plan_name(q.plan.key)) }}</span>
       <strong>{% if q.remaining is none %}∞{% else %}{{ q.remaining }}{% endif %}</strong></div>
   {% endif %}
+  {% if q.unlimited %}
+    <div><span class="muted small">{{ _("Création illimitée") }}</span><strong>{{ formule_name(q.unlimited) }} ∞</strong></div>
+  {% endif %}
   {% if q.plan.key != 'admin' %}
     <div><span class="muted small">{{ _("Mes crédits") }}{% if q.sub %} · {{ _("abonnement en cours") }}{% endif %}</span>
       <strong class="credits-line">{% for t in ('standard', 'hd', 'premium') %}<span>{{ formule_name(t) }} {{ q.credits[t] }}</span>{% endfor %}</strong>

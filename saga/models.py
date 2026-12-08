@@ -71,8 +71,12 @@ class User(Base):
     postal_code: Mapped[str | None] = mapped_column(String(12))
     city: Mapped[str | None] = mapped_column(String(80))
     country: Mapped[str | None] = mapped_column(String(2))
-    # Pro sans limite de vidéos ni de stockage, accordé par l'admin (actif seulement en Pro)
+    # Création illimitée accordée par l'admin : les vidéos de cette formule ne prennent pas de
+    # crédit, et l'espace est sans limite (formule vide = Pro, pour un accord d'avant la boutique)
     unlimited: Mapped[bool | None] = mapped_column(Boolean, default=False)
+    unlimited_tier: Mapped[str | None] = mapped_column(String(12))   # standard | hd | premium
+    # A reçu des crédits ou la création illimitée de l'admin : même espace qu'un client qui a payé
+    gifted: Mapped[bool | None] = mapped_column(Boolean, default=False)
     # Accès avant l'ouverture : voit le site même quand il est fermé au public
     early_access: Mapped[bool | None] = mapped_column(Boolean, default=False)
     # Fin d'un accès payant ou offert : les vidéos en trop restent 30 jours
@@ -181,7 +185,7 @@ class VideoUsage(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     episode_id: Mapped[int | None] = mapped_column(ForeignKey("episodes.id", ondelete="SET NULL"), index=True)
-    source: Mapped[str] = mapped_column(String(8))  # plan | pack
+    source: Mapped[str] = mapped_column(String(8))  # plan | pack | illimite
     counted: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
@@ -203,7 +207,7 @@ class Episode(Base):
     watermark: Mapped[bool] = mapped_column(Boolean, default=True)
     ai_video: Mapped[bool | None] = mapped_column(Boolean, default=False)  # plans filmés par l'IA
     final: Mapped[bool | None] = mapped_column(Boolean, default=False)  # cet épisode termine l'histoire
-    quota_source: Mapped[str] = mapped_column(String(8), default="plan")  # plan | pack | admin
+    quota_source: Mapped[str] = mapped_column(String(8), default="plan")  # plan | pack | illimite | admin
     pack_id: Mapped[int | None] = mapped_column(ForeignKey("pack_purchases.id", ondelete="SET NULL"))
     counted: Mapped[bool] = mapped_column(Boolean, default=True)
     title: Mapped[str] = mapped_column(String(200), default="")
@@ -228,12 +232,13 @@ class Episode(Base):
 
 
 class PackPurchase(Base):
-    """Crédits vidéo : un achat de la boutique, un prélèvement d'abonnement, ou un ancien pack."""
+    """Crédits vidéo : un achat de la boutique, un prélèvement d'abonnement, des crédits offerts par
+    l'admin, ou un ancien pack."""
     __tablename__ = "pack_purchases"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    # achat (achat unique) | abonnement (un prélèvement) | pack_hd | pack_premium (anciens packs)
+    # achat (achat unique) | abonnement (un prélèvement) | offert (par l'admin) | pack_hd | pack_premium (anciens packs)
     kind: Mapped[str] = mapped_column(String(16))
     tier: Mapped[str | None] = mapped_column(String(12))  # formule des crédits (vide pour les anciens packs)
     credits_total: Mapped[int] = mapped_column(Integer, default=5)

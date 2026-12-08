@@ -454,7 +454,7 @@ def test_admin_prices_codes_and_credits(client):
         dash = client.get("/admin").text
         assert "Ventes ce mois-ci" in dash and "Crédits non utilisés" in dash
         page = client.get(f"/admin/clients/{user.id}").text
-        assert "Achats de vidéos" in page and "Retirer les 3 restant(s)" in page and "chaque semaine" in page
+        assert "Crédits achetés ou offerts" in page and "Retirer les 3 restant(s)" in page and "chaque semaine" in page
         s = new_session()
         pack = s.scalar(select(PackPurchase).where(PackPurchase.stripe_session_id == "cs_test_admin1"))
         s.close()

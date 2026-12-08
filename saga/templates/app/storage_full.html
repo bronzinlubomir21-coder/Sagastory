@@ -27,6 +27,6 @@
       </li>
     {% endfor %}
   </ul>
-  {% if not user.ever_paid %}<p class="muted">{{ _("Besoin de plus de place ? Dès ton premier achat dans la Boutique, ton espace passe à 50 vidéos.") }} <a href="/app/boutique">{{ _("Voir la Boutique") }}</a></p>{% endif %}
+  {% if not (user.ever_paid or user.gifted) %}<p class="muted">{{ _("Besoin de plus de place ? Dès ton premier achat dans la Boutique, ton espace passe à 50 vidéos.") }} <a href="/app/boutique">{{ _("Voir la Boutique") }}</a></p>{% endif %}
 </section>
 {% endblock %}

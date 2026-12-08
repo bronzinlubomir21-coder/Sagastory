@@ -4,7 +4,7 @@
 {% block main %}
 <section class="wrap narrow pad">
   <h1>{{ _("Boutique") }}</h1>
-  <p class="lead">{{ _("Choisis ta formule, le nombre de vidéos, puis un achat unique ou un abonnement. Chaque vidéo achetée devient un crédit, sans date limite.") }}</p>
+  <p class="lead">{{ _("Choisis ta formule, le nombre de vidéos, puis un achat unique ou un abonnement. Chaque vidéo achetée devient un crédit, sans date limite : 1 crédit = 1 épisode, une série de 3 épisodes utilise 3 crédits.") }}</p>
   {% if not ready %}<p class="notice">{{ _("Le paiement en ligne ouvre très bientôt.") }}</p>{% endif %}
   {% if ready and not payments_on %}<p class="notice notice-warn" role="status">{{ _("Les paiements ne sont pas accessibles momentanément suite à des problèmes techniques. Merci de bien vouloir nous excuser pour la gêne occasionnée.") }}{% if sub %} {{ _("Ton abonnement en cours continue normalement.") }}{% endif %}</p>{% endif %}
 
@@ -18,7 +18,7 @@
     {% elif q.plan.key != 'admin' %}
       <p class="muted small">{{ _("En plus : les vidéos de ton forfait offert {plan} ce mois-ci : {n}.", plan=plan_name(q.plan.key), n=('∞' if q.remaining is none else q.remaining)) }}{% if user.comp_until %} {{ _("Offert jusqu'au {date}.", date=date(user.comp_until)) }}{% endif %}</p>
     {% endif %}
-    {% if unlimited %}<p class="notice">{{ _("Ton forfait Pro est sans limite : vidéos et stockage illimités.") }}</p>{% endif %}
+    {% if q.unlimited %}<p class="notice">{{ _("Création illimitée offerte : tes vidéos {f} ne prennent pas de crédit, et ton espace est sans limite.", f=formule_name(q.unlimited)) }}</p>{% endif %}
     {% if partner_percent %}<p class="notice">{{ _("Avantage partenaire : -{p} % sur tes achats.", p=partner_percent) }}{% if partner_months %} {{ _("Encore {n} mois.", n=partner_months) }}{% endif %}</p>{% endif %}
   </div>
 

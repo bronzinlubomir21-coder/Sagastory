@@ -80,7 +80,7 @@ def shop_page(request: Request, tier: str = "hd", db: Session = Depends(get_db),
     return render(request, "app/shop.html", prices=shop.prices(db), formules=FORMULES, tiers=TIERS,
                   intervals=INTERVALS, max_qty=MAX_CREDITS_PER_ORDER, selected=tier if tier in FORMULES else "hd",
                   q=quota_view(db, user), sub=credit_sub_view(user), invoices=billing.invoices(db, user),
-                  ready=billing.configured(db), payments_on=payments_open(), unlimited=account.is_unlimited(user),
+                  ready=billing.configured(db), payments_on=payments_open(),
                   partner=billing.active_partner(db, user), partner_percent=percent, partner_months=months)
 
 

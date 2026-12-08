@@ -1,4 +1,5 @@
-"""Forfait en cours, vidéo gratuite du mois, crédits de la boutique et espace de stockage d'un client."""
+"""Forfait en cours, vidéo gratuite du mois, crédits (achetés ou offerts), création illimitée
+et espace de stockage d'un client."""
 from __future__ import annotations
 
 import secrets
@@ -58,20 +59,47 @@ def used_plan_videos(db: Session, user: User, now: datetime | None = None) -> in
         VideoUsage.source == "plan", VideoUsage.created_at >= start)) or 0
 
 
-UNLIMITED_PLAN = "pro"
+# Choix « création illimitée » (accordée par l'admin) dans la liste des façons de payer une vidéo
+UNLIMITED = "illimite"
+# Crédits offerts par l'admin en une fois
+MAX_GIFT = 1000
+# Vidéos faites avec un crédit ou la création illimitée : sans filigrane, voix au choix, gardées
+PAID_SOURCES = ("pack", UNLIMITED)
 
 
 def is_unlimited(user: User, now: datetime | None = None) -> bool:
-    """Limites levées par l'admin : seulement tant que le client a le forfait Pro."""
-    return bool(user.unlimited) and effective_plan_key(user, now) == UNLIMITED_PLAN
+    """Création illimitée accordée par l'admin (un compte admin est déjà sans limite)."""
+    return bool(user.unlimited) and user.role != "admin"
+
+
+def unlimited_tier(user: User, now: datetime | None = None) -> str | None:
+    """Formule de la création illimitée (Pro pour un accord d'avant la boutique), ou None."""
+    if not is_unlimited(user, now):
+        return None
+    return user.unlimited_tier if user.unlimited_tier in TIERS else "premium"
+
+
+def set_unlimited(user: User, tier: str | None) -> None:
+    """L'admin accorde la création illimitée dans une formule (tier), ou l'arrête (None).
+    Après l'arrêt, le client garde l'espace d'un client qui a payé."""
+    if tier is None:
+        user.unlimited = False
+        return
+    user.unlimited, user.unlimited_tier, user.gifted = True, tier, True
+
+
+def gift_credits(db: Session, user: User, tier: str, n: int, now: datetime | None = None) -> PackPurchase:
+    """L'admin offre n crédits d'une formule : sans date limite, comme des crédits achetés."""
+    pack = PackPurchase(user_id=user.id, kind="offert", tier=tier, credits_total=n, credits_used=0,
+                        amount_cents=0, purchased_at=now or utcnow(), expires_at=NEVER)
+    db.add(pack)
+    user.gifted = True
+    return pack
 
 
 def plan_allowance(user: User, now: datetime | None = None) -> int | None:
     """Vidéos de la période : le quota du mois (None = sans limite)."""
-    plan = effective_plan(user, now)
-    if plan.monthly_videos is None or is_unlimited(user, now):
-        return None
-    return plan.monthly_videos
+    return effective_plan(user, now).monthly_videos
 
 
 def remaining_plan_videos(db: Session, user: User, now: datetime | None = None) -> int | None:
@@ -123,11 +151,12 @@ def stored_episodes(db: Session, user: User) -> list[Episode]:
 
 
 def storage_limit(user: User, now: datetime | None = None) -> int | None:
-    """Vidéos gardées : celles du forfait, et au moins 50 pour un client qui a déjà payé des vidéos."""
+    """Vidéos gardées : celles du forfait, et au moins 50 pour un client qui a déjà payé des vidéos
+    (ou reçu un cadeau de l'admin). Sans limite pendant une création illimitée."""
     if is_unlimited(user, now):
         return None
     limit = effective_plan(user, now).stored_videos
-    if limit is not None and user.ever_paid:
+    if limit is not None and (user.ever_paid or user.gifted):
         limit = max(limit, PAID_STORAGE)
     return limit
 
@@ -139,7 +168,7 @@ def storage_full(db: Session, user: User, now: datetime | None = None) -> bool:
 
 @dataclass
 class Reservation:
-    source: str            # plan | pack | admin
+    source: str            # plan | pack | illimite | admin
     tier: str
     watermark: bool
     pack: PackPurchase | None = None
@@ -147,36 +176,49 @@ class Reservation:
 
 @dataclass(frozen=True)
 class Choice:
-    """Une façon de payer la prochaine vidéo : la vidéo du forfait, ou un crédit d'une formule."""
-    key: str               # plan | standard | hd | premium
+    """Une façon de payer la prochaine vidéo : la création illimitée, la vidéo du forfait, ou un
+    crédit d'une formule."""
+    key: str               # illimite | plan | standard | hd | premium
     tier: str
     count: int | None      # vidéos disponibles (None : sans limite)
     watermark: bool
 
     @property
     def is_credit(self) -> bool:
-        return self.key != "plan"
+        return self.key in FORMULES
+
+    @property
+    def is_unlimited(self) -> bool:
+        return self.key == UNLIMITED
 
 
 def choices(db: Session, user: User, now: datetime | None = None) -> list[Choice]:
-    """Ce que le client peut utiliser maintenant : la vidéo du forfait, puis ses crédits (Pro d'abord)."""
+    """Ce que le client peut utiliser maintenant : la création illimitée, la vidéo du forfait, puis
+    ses crédits (Pro d'abord). Pendant une création illimitée, on ne propose que ce qui donne une
+    meilleure formule : la vidéo gratuite et les crédits de même formule ou moins attendent."""
     plan = effective_plan(user, now)
     if plan.key == "admin":
         return []
     out = []
+    free_tier = unlimited_tier(user, now)
+    floor = TIER_RANK[free_tier] if free_tier else -1
+    if free_tier:
+        out.append(Choice(UNLIMITED, free_tier, None, False))
     remaining = remaining_plan_videos(db, user, now)
-    if remaining is None or remaining > 0:
+    plan_better = not plan.watermark and TIER_RANK[plan.tier] > floor
+    if (remaining is None or remaining > 0) and (free_tier is None or plan_better):
         out.append(Choice("plan", plan.tier, remaining, plan.watermark))
     credits = credits_by_tier(db, user, now)
     for tier in reversed(FORMULES):
-        if credits[tier] > 0:
+        if credits[tier] > 0 and TIER_RANK[tier] > floor:
             out.append(Choice(tier, tier, credits[tier], False))
     return out
 
 
 def default_choice(options: list[Choice], prefer: str | None = None) -> Choice | None:
-    """Par défaut : la meilleure qualité disponible. La vidéo gratuite (avec filigrane) passe après
-    les crédits ; un forfait offert sans filigrane passe avant les crédits de même qualité ou moins.
+    """Par défaut : la création illimitée si l'admin l'a accordée, sinon la meilleure qualité
+    disponible. La vidéo gratuite (avec filigrane) passe après les crédits ; un forfait offert sans
+    filigrane passe avant les crédits de même qualité ou moins.
     Avec « prefer » (formule de l'épisode précédent), on garde si possible la même formule."""
     if not options:
         return None
@@ -187,6 +229,9 @@ def default_choice(options: list[Choice], prefer: str | None = None) -> Choice |
         for c in options:
             if not c.is_credit and c.tier == prefer:
                 return c
+    unlimited = next((c for c in options if c.is_unlimited), None)
+    if unlimited is not None:
+        return unlimited
     plan = next((c for c in options if not c.is_credit), None)
     credits = [c for c in options if c.is_credit]
     best = max(credits, key=lambda c: TIER_RANK[c.tier]) if credits else None
@@ -206,7 +251,8 @@ def _take_credit(db: Session, user: User, tier: str, now: datetime | None = None
 
 def reserve(db: Session, user: User, admin_tier: str | None = None, now: datetime | None = None,
             use: str | None = None, prefer: str | None = None) -> Reservation | None:
-    """Réserve une vidéo : la vidéo du forfait (« plan ») ou un crédit d'une formule (« use »).
+    """Réserve une vidéo : la création illimitée, la vidéo du forfait (« plan ») ou un crédit d'une
+    formule (« use »).
     Sans choix, prend le choix par défaut. None s'il ne reste rien (ou si le choix n'est plus possible)."""
     plan = effective_plan(user, now)
     if plan.key == "admin":
@@ -215,6 +261,8 @@ def reserve(db: Session, user: User, admin_tier: str | None = None, now: datetim
     picked = next((c for c in options if c.key == use), None) if use else default_choice(options, prefer)
     if picked is None:
         return None
+    if picked.is_unlimited:
+        return Reservation(UNLIMITED, picked.tier, False)
     if not picked.is_credit:
         return Reservation("plan", plan.tier, plan.watermark)
     pack = _take_credit(db, user, picked.tier, now)

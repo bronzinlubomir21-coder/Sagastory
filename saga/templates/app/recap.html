@@ -13,7 +13,7 @@
       <li>{{ _("Qualité {q}, jusqu'à {s} secondes par vidéo", q=quality, s=tier_info.max_seconds) }}</li>
       {% if o.tier == 'premium' %}<li>{{ _("Images haut de gamme, voix expressives, fabrication prioritaire") }}</li>{% endif %}
       <li>{{ _("Sans filigrane, choix de la voix") }}</li>
-      <li>{{ _("Crédits sans date limite : une vidéo fabriquée utilise un crédit") }}</li>
+      <li>{{ _("Crédits sans date limite : chaque épisode fabriqué utilise un crédit") }}</li>
     </ul>
     <p><span class="muted">{{ _("Prix d'une vidéo :") }}</span> {{ eur(o.unit) }}</p>
 
