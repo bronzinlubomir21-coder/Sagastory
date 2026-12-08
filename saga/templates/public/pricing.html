@@ -6,7 +6,7 @@
   <h1 class="center">{{ _("Tarifs") }}</h1>
   <p class="lead center">{{ _("Tu paies seulement les vidéos que tu veux. Choisis ta formule, le nombre de vidéos, puis un achat unique ou un abonnement.") }}</p>
   <div class="plans">
-    {% for t in formules %}{% set tier = tiers[t] %}
+    {% for t in formules if not tiers[t].is_long %}{% set tier = tiers[t] %}
       <article class="plan{% if t == 'hd' %} plan-reco{% endif %}">
         {% if t == 'hd' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
         <h2>{{ formule_name(t) }}</h2>
@@ -17,6 +17,20 @@
     {% endfor %}
   </div>
   <p class="muted small center">{{ _("Le prix d'une vidéo est le même en achat unique et en abonnement : seule la formule le change.") }}</p>
+
+  <h2 class="center pad-top" id="longues">{{ _("Vidéos longues") }}</h2>
+  <p class="lead center">{{ _("De 3 à 6 minutes pour raconter plus, idéal pour YouTube : images haut de gamme et voix expressives.") }}</p>
+  <div class="plans">
+    {% for t in formules if tiers[t].is_long %}{% set tier = tiers[t] %}
+      <article class="plan">
+        <h2>{{ formule_name(t) }}</h2>
+        <p><span class="price">{{ eur(prices[t]) }}</span><span class="per">{{ _("par vidéo") }}</span></p>
+        {{ m.formule_features(t, tier) }}
+        <a class="btn btn-ghost" href="{{ '/app/boutique?tier=' ~ t if user else '/' ~ lang ~ '/inscription' }}">{{ _("Choisir {f}", f=formule_name(t)) }}</a>
+      </article>
+    {% endfor %}
+  </div>
+  <p class="muted small center">{{ _("La 2K et la 4K se voient sur YouTube et les grands écrans ; TikTok affiche les vidéos en 1080p au plus.") }}</p>
 
   <h2 class="center pad-top">{{ _("Achat unique ou abonnement") }}</h2>
   <div class="packs">

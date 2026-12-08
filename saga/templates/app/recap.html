@@ -2,7 +2,7 @@
 {% import "partials/macros.html" as m with context %}
 {% block title %}{{ _("Récapitulatif") }} · SagaStory{% endblock %}
 {% block main %}
-{% set quality = '720p' if o.tier == 'standard' else ('1080p premium' if o.tier == 'premium' else '1080p') %}
+{% set quality = quality_of(o.tier) %}
 {% set what = _("{n} vidéo {f}", n=o.qty, f=formule_name(o.tier)) if o.qty == 1 else _("{n} vidéos {f}", n=o.qty, f=formule_name(o.tier)) %}
 <section class="wrap narrow pad">
   <p class="eyebrow"><a href="/app/boutique">{{ _("Boutique") }}</a></p>
@@ -10,7 +10,12 @@
   <div class="card">
     <h2>{{ what }}{% if o.recurring %} <span class="muted">{{ each(o.interval) }}</span>{% endif %}</h2>
     <ul class="ticks">
+      {% if tier_info.is_long %}
+      <li>{{ _("Qualité {q}, jusqu'à {m} minutes par vidéo", q=quality, m=tier_info.max_seconds // 60) }}</li>
+      <li>{{ _("Images haut de gamme, voix expressives · prête en {r} environ", r=ready_time(o.tier)) }}</li>
+      {% else %}
       <li>{{ _("Qualité {q}, jusqu'à {s} secondes par vidéo", q=quality, s=tier_info.max_seconds) }}</li>
+      {% endif %}
       {% if o.tier == 'premium' %}<li>{{ _("Images haut de gamme, voix expressives, fabrication prioritaire") }}</li>{% endif %}
       <li>{{ _("Sans filigrane, choix de la voix") }}</li>
       <li>{{ _("Crédits sans date limite : chaque épisode fabriqué utilise un crédit") }}</li>

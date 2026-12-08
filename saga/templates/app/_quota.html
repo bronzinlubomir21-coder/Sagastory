@@ -12,7 +12,7 @@
   {% endif %}
   {% if q.plan.key != 'admin' %}
     <div><span class="muted small">{{ _("Mes crédits") }}{% if q.sub %} · {{ _("abonnement en cours") }}{% endif %}</span>
-      <strong class="credits-line">{% for t in ('standard', 'hd', 'premium') %}<span>{{ formule_name(t) }} {{ q.credits[t] }}</span>{% endfor %}</strong>
+      <strong class="credits-line">{% for t in all_formules if q.credits[t] or t not in long_formules %}<span>{{ formule_name(t) }} {{ q.credits[t] }}</span>{% endfor %}</strong>
       <a class="small" href="/app/boutique">{{ _("Ajouter des vidéos") }}</a></div>
   {% endif %}
   <div><span class="muted small">{{ _("Espace utilisé") }}</span>

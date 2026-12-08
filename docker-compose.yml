@@ -53,6 +53,19 @@ services:
           cpus: "1.5"
           memory: 3g
 
+  # Vidéos longues (Élite, Prestige, Diamant) : leur propre file, pour ne jamais bloquer les
+  # vidéos courtes ; priorité basse (nice) pour que le site reste rapide pendant un montage 4K.
+  worker-long:
+    <<: *app
+    command: ["nice", "-n", "10", "rq", "worker", "--url", "redis://redis:6379/0", "--with-scheduler", "long"]
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 3g
+
   scheduler:
     <<: *app
     command: ["python", "-m", "saga.scheduler"]

@@ -11,7 +11,7 @@
   <div class="card wallet">
     <h2>{{ _("Mes vidéos disponibles") }}</h2>
     <ul class="wallet-list">
-      {% for t in formules %}<li><span>{{ formule_name(t) }}</span><strong>{{ q.credits[t] }}</strong></li>{% endfor %}
+      {% for t in formules if q.credits[t] or t not in long_formules %}<li><span>{{ formule_name(t) }}</span><strong>{{ q.credits[t] }}</strong></li>{% endfor %}
     </ul>
     {% if q.plan.key == 'free' %}
       <p class="muted small">{{ _("En plus : ta vidéo gratuite du mois (720p, avec filigrane) : {n} restante.", n=q.remaining) }}</p>
@@ -40,12 +40,14 @@
         data-label-month="{{ _('{amount} par mois') }}" data-label-detail="{{ _('{n} × {unit}') }}">
     <fieldset class="formats">
       <legend>{{ _("1. Ta formule") }}</legend>
+      <p class="fgroup">{{ _("Vidéos courtes, pour TikTok") }}</p>
       {% for t in formules %}{% set tier = tiers[t] %}
+      {% if t == long_formules[0] %}<p class="fgroup">{{ _("Vidéos longues, de 3 à 6 minutes") }}</p>{% endif %}
       <label class="format fcard">
         <input type="radio" name="tier" value="{{ t }}" data-price="{{ prices[t] }}"{% if t == selected %} checked{% endif %}>
         <span>
           <span class="fcard-head"><strong>{{ formule_name(t) }}</strong><span class="fcard-price">{{ eur(prices[t]) }} <small>{{ _("par vidéo") }}</small></span></span>
-          <small>{% if t == 'premium' %}{{ _("1080p premium · jusqu'à {s} secondes · images haut de gamme, voix expressives, fabrication prioritaire", s=tier.max_seconds) }}{% elif t == 'hd' %}{{ _("1080p · jusqu'à {s} secondes", s=tier.max_seconds) }}{% else %}{{ _("720p · jusqu'à {s} secondes", s=tier.max_seconds) }}{% endif %}</small>
+          <small>{% if tier.is_long %}{{ _("{q} · jusqu'à {m} minutes · images haut de gamme, voix expressives · prête en {r} environ", q=quality_of(t), m=tier.max_seconds // 60, r=ready_time(t)) }}{% elif t == 'premium' %}{{ _("{q} · jusqu'à {s} secondes · images haut de gamme, voix expressives, fabrication prioritaire", q=quality_of(t), s=tier.max_seconds) }}{% else %}{{ _("{q} · jusqu'à {s} secondes", q=quality_of(t), s=tier.max_seconds) }}{% endif %}</small>
         </span>
       </label>
       {% endfor %}

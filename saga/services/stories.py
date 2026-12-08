@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import utcnow
 from ..models import Episode, Story, User, VideoUsage
-from ..plans import FREE_RETENTION_DAYS, PLANS
+from ..plans import FREE_RETENTION_DAYS, PLANS, TIERS
 from . import account
 
 
@@ -56,7 +56,8 @@ def create_episode(db: Session, user: User, story: Story, prompt: str,
                  quota_source=reservation.source,
                  pack_id=reservation.pack.id if reservation.pack else None,
                  counted=reservation.source != "admin", status="queued", progress=0,
-                 ai_video=_ai_video_for(db, user), final=final)
+                 # jamais de vraie vidéo IA pour une vidéo longue (des dizaines de plans filmés : trop cher)
+                 ai_video=_ai_video_for(db, user) and not TIERS[reservation.tier].is_long, final=final)
     db.add(ep)
     story.updated_at = utcnow()
     db.flush()

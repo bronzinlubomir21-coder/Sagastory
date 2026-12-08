@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass, field
 
 import anthropic
+import httpx
 
 from .. import settings_store as cfg
 from ..plans import STORY_LANGUAGES, Tier, genre_name, scene_count
@@ -164,6 +165,10 @@ def build_request(*, idea: str, genre: str, language: str, ui_language: str, tie
         f"- Scenes: exactly {n}",
         f"- Narration length: about {tier.max_seconds - 2} seconds, about {_words_for(tier.max_seconds - 2)} words in total",
     ]
+    if tier.is_long:
+        lines.append(f"- Long video (about {tier.max_seconds // 60} minutes): build it like a short film in three acts "
+                     "(hook and set-up, rising tension with a twist, climax). Vary the rhythm and make every scene "
+                     "move the story forward.")
     if ending == "single":
         lines.append("- A single standalone video, not a series: tell the complete story, with its ending, in this video.")
         lines.append(f"- Idea from the user: <idea>{idea}</idea>")
@@ -239,13 +244,18 @@ def parse_script(data: dict) -> Script:
     )
 
 
-def write_with_claude(request_text: str, api_key: str, ui_refusal: str) -> Script:
+def token_budget(scenes: int) -> int:
+    """Jetons de sortie permis : de quoi écrire toutes les scènes d'une vidéo longue (au moins 16 000)."""
+    return max(16000, min(64000, 4000 + 300 * scenes))
+
+
+def write_with_claude(request_text: str, api_key: str, ui_refusal: str, max_tokens: int = 16000) -> Script:
     model = cfg.get("text_model")
     effort = cfg.get("text_effort")
     client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=180.0)
     kwargs: dict = dict(
         model=model,
-        max_tokens=16000,
+        max_tokens=max_tokens,
         output_config={"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}},
         system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": request_text}],
@@ -254,7 +264,9 @@ def write_with_claude(request_text: str, api_key: str, ui_refusal: str) -> Scrip
         kwargs["betas"] = ["server-side-fallback-2026-07-01"]
         kwargs["fallbacks"] = "default"
     try:
-        resp = client.beta.messages.create(**kwargs)
+        # En flux : le script d'une vidéo longue prend plusieurs minutes à écrire
+        with client.beta.messages.stream(**kwargs) as stream:
+            resp = stream.get_final_message()
     except anthropic.AuthenticationError as exc:
         raise WriterError("Clé Anthropic invalide : vérifie-la dans Réglages.") from exc
     except anthropic.PermissionDeniedError as exc:
@@ -265,7 +277,7 @@ def write_with_claude(request_text: str, api_key: str, ui_refusal: str) -> Scrip
         raise WriterError("Limite de débit Anthropic atteinte, réessaie plus tard.") from exc
     except anthropic.APIStatusError as exc:
         raise WriterError(f"Erreur Anthropic ({exc.status_code}).") from exc
-    except anthropic.APIConnectionError as exc:
+    except (anthropic.APIConnectionError, httpx.HTTPError) as exc:
         raise WriterError("Anthropic injoignable (réseau).") from exc
 
     usage = resp.usage

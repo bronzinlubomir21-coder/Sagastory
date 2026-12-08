@@ -1,6 +1,7 @@
 # Mettre SagaStory en ligne
 
 SagaStory tourne dans Docker : le site (`sagastory-web`), le HTTPS (`caddy`), le fabricant de vidéos (`worker`),
+celui des vidéos longues Élite, Prestige et Diamant (`worker-long`, sa propre file pour ne pas bloquer les autres),
 les tâches automatiques (`scheduler`), PostgreSQL et Redis. Le site ne répond que
 sous le nom de domaine de `BASE_URL` (sagastory.fr) : il refuse tout autre nom.
 

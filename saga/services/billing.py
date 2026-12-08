@@ -33,8 +33,11 @@ LOOKUP = {"essentiel": "saga_essentiel_monthly", "createur": "saga_createur_mont
           "pro": "saga_pro_monthly"}
 # Produits Stripe de la boutique (un par formule) : le prix d'une vidéo est envoyé à chaque achat.
 CREDIT_PRODUCT_NAMES = {"standard": "SagaStory : vidéo Standard (720p, 30 s)",
-                        "hd": "SagaStory : vidéo HD (1080p, 60 s)",
-                        "premium": "SagaStory : vidéo Pro (1080p premium, 90 s)"}
+                        "hd": "SagaStory : vidéo HD (2K, 60 s)",
+                        "premium": "SagaStory : vidéo Pro (2K premium, 90 s)",
+                        "elite": "SagaStory : vidéo Élite (2K, 3 min)",
+                        "prestige": "SagaStory : vidéo Prestige (4K UHD, 6 min)",
+                        "diamant": "SagaStory : vidéo Diamant (4K UHD 60 fps, 6 min)"}
 ENDED = ("canceled", "incomplete_expired")
 WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created",
                   "customer.subscription.updated", "customer.subscription.deleted",
@@ -95,14 +98,31 @@ def credit_product(db: Session, tier: str, c=None) -> str:
     return pid
 
 
+def rename_product(c, pid: str, name: str) -> bool:
+    """Remet à jour le nom d'un produit (affiché au paiement et sur les factures) s'il a changé."""
+    try:
+        if c.v1.products.retrieve(pid).name == name:
+            return False
+        c.v1.products.update(pid, {"name": name})
+        return True
+    except StripeError as exc:
+        log.warning("nom du produit %s non mis à jour (%s)", pid, exc)
+        return False
+
+
 def setup_stripe(db: Session) -> list[str]:
-    """Crée les produits de la boutique, le webhook et le portail client s'ils manquent."""
+    """Crée les produits de la boutique, le webhook et le portail client s'ils manquent.
+
+    Un produit qui existe déjà reprend le nom de sa formule (qualité ou durée changée)."""
     c = client(db)
     done = []
     for tier in FORMULES:
         before = cfg.get(f"stripe_product_{tier}", db)
-        if credit_product(db, tier, c) != before:
+        pid = credit_product(db, tier, c)
+        if pid != before:
             done.append(f"produit {formule_name(tier)}")
+        elif rename_product(c, pid, CREDIT_PRODUCT_NAMES[tier]):
+            done.append(f"nom du produit {formule_name(tier)}")
 
     url = get_settings().base_url.rstrip("/") + "/stripe/webhook"
     have_secret = cfg.is_set("stripe_webhook_secret", db)

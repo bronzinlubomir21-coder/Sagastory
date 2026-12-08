@@ -13,7 +13,7 @@
     <label>Format<select name="kind"><option value="series">Série (suites, puis la fin)</option><option value="single">Vidéo seule (histoire complète avec sa fin)</option></select></label>
     <label>Langue<select name="language">{% for code, name in languages.items() %}<option value="{{ code }}"{% if code == 'fr' %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     {{ m.voice_select(voices, voice_info, default_voice, "", "Selon le genre") }}
-    <label>Qualité<select name="tier">{% for key, t in tiers.items() %}<option value="{{ key }}"{% if key == ('standard' if ai_ready else 'premium') %} selected{% endif %}>{{ key }} · {{ t.width }}×{{ t.height }} · {{ t.max_seconds }} s{% if ai_ready %} · vidéo IA ≈ {{ '%.2f'|format(ai_cost[key]) }} $ ({{ ai_scenes[key] }} plans){% endif %}</option>{% endfor %}</select></label>
+    <label>Qualité<select name="tier">{% for key, t in tiers.items() %}<option value="{{ key }}"{% if key == ('standard' if ai_ready else 'premium') %} selected{% endif %}>{{ key }} · {{ t.width }}×{{ t.height }} · {{ t.max_seconds }} s{% if ai_ready and not t.is_long %} · vidéo IA ≈ {{ '%.2f'|format(ai_cost[key]) }} $ ({{ ai_scenes[key] }} plans){% elif ai_ready %} · sans vidéo IA{% endif %}</option>{% endfor %}</select></label>
   </div>
   {% if ai_ready %}
   <label class="check"><input type="checkbox" name="ai_video" value="1" checked>

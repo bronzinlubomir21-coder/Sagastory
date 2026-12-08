@@ -4,6 +4,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+# Les images et les plans animés sont faits au plus en 1080 × 1920 : les vidéos 2K et 4K
+# sont agrandies au montage final (les sous-titres, eux, sont écrits directement à la taille finale).
+# La 8K n'est pas proposée : 4,5 Go de mémoire pour la fabriquer, 2 Go par vidéo de 6 minutes,
+# et beaucoup de téléphones ne savent pas la lire.
+FRAME_MAX = (1080, 1920)
+# À partir de cette durée, une vidéo est « longue » : elle passe dans sa propre file.
+LONG_SECONDS = 120
+
+
 @dataclass(frozen=True)
 class Tier:
     key: str
@@ -13,17 +22,31 @@ class Tier:
     images_per_minute: int
     image_quality: str  # standard | premium : modèle d'image utilisé
     voice_style: str    # standard | expressive
+    fps: int = 30       # images par seconde de la vidéo
+
+    @property
+    def is_long(self) -> bool:
+        return self.max_seconds >= LONG_SECONDS
+
+    @property
+    def frame(self) -> tuple[int, int]:
+        """Taille des images et des plans animés (la vidéo finale fait width × height)."""
+        return min(self.width, FRAME_MAX[0]), min(self.height, FRAME_MAX[1])
 
 
 TIERS: dict[str, Tier] = {
     # 720p, 30 s max, 1 image toutes les 5 s
     "standard": Tier("standard", 720, 1280, 30, 12, "standard", "standard"),
-    # 1080p, 60 s max, 10 images par minute
-    "hd": Tier("hd", 1080, 1920, 60, 10, "standard", "standard"),
-    # 1080p premium : images haut de gamme, deux fois plus d'images, voix expressives
-    "premium": Tier("premium", 1080, 1920, 90, 20, "premium", "expressive"),
+    # 2K (1440 × 2560), 60 s max, 10 images par minute
+    "hd": Tier("hd", 1440, 2560, 60, 10, "standard", "standard"),
+    # 2K premium : images haut de gamme, deux fois plus d'images, voix expressives
+    "premium": Tier("premium", 1440, 2560, 90, 20, "premium", "expressive"),
+    # Vidéos longues : images haut de gamme (une toutes les 4 s), voix expressives
+    "elite": Tier("elite", 1440, 2560, 180, 15, "premium", "expressive"),        # 3 min, 2K
+    "prestige": Tier("prestige", 2160, 3840, 360, 15, "premium", "expressive"),  # 6 min, 4K UHD
+    "diamant": Tier("diamant", 2160, 3840, 360, 15, "premium", "expressive", 60),  # 6 min, 4K UHD 60 i/s
 }
-TIER_RANK = {"standard": 0, "hd": 1, "premium": 2}
+TIER_RANK = {"standard": 0, "hd": 1, "premium": 2, "elite": 3, "prestige": 4, "diamant": 5}
 
 
 @dataclass(frozen=True)
@@ -74,13 +97,24 @@ PACKS: dict[str, Pack] = {
 # abonnement (chaque jour, semaine ou mois). Chaque crédit fabrique une vidéo de
 # sa formule, sans filigrane ; les crédits n'expirent pas, même après l'arrêt de
 # l'abonnement. Les clés des formules sont celles des niveaux de qualité (TIERS).
-FORMULES = ("standard", "hd", "premium")
+FORMULES = ("standard", "hd", "premium", "elite", "prestige", "diamant")
+# Vidéos courtes (TikTok) et vidéos longues (3 à 6 minutes)
+SHORT_FORMULES = ("standard", "hd", "premium")
+LONG_FORMULES = ("elite", "prestige", "diamant")
 FORMULE_NAMES = {
-    "fr": {"standard": "Standard", "hd": "HD", "premium": "Pro"},
-    "en": {"standard": "Standard", "hd": "HD", "premium": "Pro"},
+    "fr": {"standard": "Standard", "hd": "HD", "premium": "Pro",
+           "elite": "Élite", "prestige": "Prestige", "diamant": "Diamant"},
+    "en": {"standard": "Standard", "hd": "HD", "premium": "Pro",
+           "elite": "Elite", "prestige": "Prestige", "diamant": "Diamond"},
 }
 # Prix d'une vidéo, en centimes TTC (modifiables dans l'admin, Réglages ▸ Boutique)
-DEFAULT_CREDIT_PRICES = {"standard": 600, "hd": 800, "premium": 900}
+DEFAULT_CREDIT_PRICES = {"standard": 600, "hd": 800, "premium": 900,
+                         "elite": 2000, "prestige": 3500, "diamant": 4500}
+# Qualité d'image affichée pour chaque formule
+QUALITY = {"standard": "720p", "hd": "2K", "premium": "2K premium",
+           "elite": "2K", "prestige": "4K UHD", "diamant": "4K UHD 60 fps"}
+# Temps de fabrication annoncé pour une vidéo longue (le même dans toutes les langues)
+READY_TIME = {"elite": "15 min", "prestige": "45 min", "diamant": "1 h"}
 INTERVALS = ("day", "week", "month")
 MAX_CREDITS_PER_ORDER = 100
 # Vidéos gardées dans l'espace d'un client qui a déjà payé des vidéos
@@ -142,6 +176,21 @@ def plan_name(key: str, lang: str) -> str:
 
 def formule_name(key: str, lang: str = "fr") -> str:
     return FORMULE_NAMES.get(lang, FORMULE_NAMES["en"]).get(key, key)
+
+
+def quality_label(key: str) -> str:
+    return QUALITY.get(key, "1080p")
+
+
+def ready_time(key: str) -> str:
+    return READY_TIME.get(key, "5 min")
+
+
+def short_duration(seconds: int) -> str:
+    """Durée courte, la même dans toutes les langues : « 90 s » ou « 6 min »."""
+    if seconds >= LONG_SECONDS and seconds % 60 == 0:
+        return f"{seconds // 60} min"
+    return f"{seconds} s"
 
 
 def genre_name(key: str, lang: str) -> str:

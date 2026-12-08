@@ -71,12 +71,12 @@ def test_admin_gives_credits(client, open_service):
             r = client.post(f"/admin/clients/{uid}/credits/offrir", data={"csrf": csrf(client), **bad},
                             follow_redirects=False)
             assert r.status_code == 303
-        assert _credits(uid) == {"standard": 0, "hd": 0, "premium": 0}
+        assert _credits(uid) == {"standard": 0, "hd": 0, "premium": 0, "elite": 0, "prestige": 0, "diamant": 0}
 
         r = client.post(f"/admin/clients/{uid}/credits/offrir",
                         data={"csrf": csrf(client), "tier": "hd", "qty": "3"}, follow_redirects=False)
         assert r.status_code == 303
-        assert _credits(uid) == {"standard": 0, "hd": 3, "premium": 0}
+        assert _credits(uid) == {"standard": 0, "hd": 3, "premium": 0, "elite": 0, "prestige": 0, "diamant": 0}
         s = new_session()
         try:
             user = s.get(User, uid)
@@ -156,7 +156,7 @@ def test_admin_unlimited_creation(client, open_service):
         assert s.get(Episode, ep_id).expires_at is None
     finally:
         s.close()
-    assert _credits(uid) == {"standard": 2, "hd": 0, "premium": 1}
+    assert _credits(uid) == {"standard": 2, "hd": 0, "premium": 1, "elite": 0, "prestige": 0, "diamant": 0}
 
     # Une suite, sans rien choisir : encore la création illimitée, même formule
     r = client.post(f"/app/episode/{ep_id}/suite", data={"csrf": csrf(client), "choice": "0"},
@@ -168,7 +168,7 @@ def test_admin_unlimited_creation(client, open_service):
         assert last.id != ep_id and (last.quota_source, last.tier) == (account.UNLIMITED, "hd")
     finally:
         s.close()
-    assert _credits(uid) == {"standard": 2, "hd": 0, "premium": 1}
+    assert _credits(uid) == {"standard": 2, "hd": 0, "premium": 1, "elite": 0, "prestige": 0, "diamant": 0}
 
     # L'admin change la formule, puis arrête : les crédits restent, l'espace d'un client qui a payé aussi
     _as_admin(client)

@@ -67,7 +67,7 @@ def _font(size: int):
 
 
 def demo_image(genre: str, index: int, caption: str, tier: Tier, out: Path) -> float:
-    w, h = tier.width, tier.height
+    w, h = tier.frame
     top, bottom = DEMO_COLORS.get(genre, DEMO_COLORS["mystere"])
     img = Image.new("RGB", (w, h), top)
     draw = ImageDraw.Draw(img)
@@ -112,15 +112,16 @@ def openai_image(prompt: str, tier: Tier, out: Path, api_key: str) -> float:
                          retryable=r.status_code == 429 or r.status_code >= 500)
     data = r.json()["data"][0]
     raw = base64.b64decode(data["b64_json"])
-    fit_cover(Image.open(io.BytesIO(raw)), tier.width, tier.height).save(out, "JPEG", quality=92)
+    fit_cover(Image.open(io.BytesIO(raw)), *tier.frame).save(out, "JPEG", quality=92)
     return cfg.get_float("price_image_premium" if premium else "price_image_standard")
 
 
 def fal_image(prompt: str, tier: Tier, out: Path, api_key: str) -> float:
     premium = tier.image_quality == "premium"
     model = cfg.get("fal_model_premium" if premium else "fal_model_standard")
-    width = (tier.width + 15) // 16 * 16
-    height = (tier.height + 15) // 16 * 16
+    # Au plus 1080 × 1920 : la 4K est agrandie au montage (une image plus grande coûterait bien plus cher)
+    width = (tier.frame[0] + 15) // 16 * 16
+    height = (tier.frame[1] + 15) // 16 * 16
     payload = {"prompt": prompt[:3900], "image_size": {"width": width, "height": height},
                "num_images": 1, "enable_safety_checker": True, "output_format": "jpeg"}
     try:
@@ -145,7 +146,7 @@ def fal_image(prompt: str, tier: Tier, out: Path, api_key: str) -> float:
         img.raise_for_status()
     except httpx.HTTPError as exc:
         raise ImageError("Téléchargement de l'image fal.ai impossible", retryable=True) from exc
-    fit_cover(Image.open(io.BytesIO(img.content)), tier.width, tier.height).save(out, "JPEG", quality=92)
+    fit_cover(Image.open(io.BytesIO(img.content)), *tier.frame).save(out, "JPEG", quality=92)
     return cfg.get_float("price_image_premium" if premium else "price_image_standard")
 
 

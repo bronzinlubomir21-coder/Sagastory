@@ -24,7 +24,7 @@ from .db import create_all, new_session, utcnow
 from .models import (AuditLog, ContactMessage, EmailToken, Episode, ModerationEvent, OutboxEmail,
                      StripeEvent, User, UserSession, UserVoice, VideoUsage)
 from .pipeline import costs
-from .plans import FREE_RETENTION_DAYS, GRACE_DAYS
+from .plans import FREE_RETENTION_DAYS, GRACE_DAYS, TIERS
 from .services import account, billing, early, myvoice, partners, registry, stories
 
 log = logging.getLogger("saga.scheduler")
@@ -89,7 +89,12 @@ def unstick_jobs(db: Session) -> int:
     count = 0
     for ep in db.scalars(select(Episode).where(Episode.status.in_(IN_PROGRESS))).all():
         started = ep.started_at or ep.created_at
-        limit = timedelta(hours=3) if ep.status == "queued" else timedelta(minutes=60)
+        # Une vidéo longue attend son tour dans sa propre file, et sa fabrication dure jusqu'à environ 1 h
+        long = ep.tier in TIERS and TIERS[ep.tier].is_long
+        if ep.status == "queued":
+            limit = timedelta(hours=12 if long else 3)
+        else:
+            limit = timedelta(hours=3 if long else 1)
         if now - started > limit:
             ep.status = "failed"
             ep.error = "Fabrication interrompue (délai dépassé)."

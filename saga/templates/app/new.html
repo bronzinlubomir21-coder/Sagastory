@@ -57,7 +57,7 @@
     {% elif own_allowed %}
       <p class="muted small"><a href="/app/ma-voix">{{ _("Raconter avec ta propre voix ? Enregistre-la en 3 minutes.") }}</a></p>
     {% endif %}
-    {% if user.is_admin %}<p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=('720p' if tier.key == 'standard' else ('1080p premium' if tier.key == 'premium' else '1080p'))) }}</p>{% endif %}
+    {% if user.is_admin %}<p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=quality_of(tier.key)) }}</p>{% endif %}
     <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full or no_video %} disabled{% endif %}>{{ _("Fabriquer la vidéo") }}</button>
   </form>
 </section>

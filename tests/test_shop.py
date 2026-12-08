@@ -113,7 +113,7 @@ def _fake_checkout(monkeypatch):
 # --- Prix et commande ---------------------------------------------------------------
 
 def test_prices_per_video_follow_admin_settings(client, db):
-    assert shop.prices(db) == {"standard": 600, "hd": 800, "premium": 900}
+    assert shop.prices(db) == {"standard": 600, "hd": 800, "premium": 900, "elite": 2000, "prestige": 3500, "diamant": 4500}
     try:
         _set("shop_price_hd", "8,50")
         assert shop.unit_price("hd", db) == 850
@@ -237,7 +237,7 @@ def test_one_off_purchase_adds_credits_once(client, stripe_keys):
     assert _send(client, "evt_achat_1", "checkout.session.completed", session).status_code == 200
     # Même paiement annoncé deux fois (autre avis) : rien n'est crédité en double.
     assert _send(client, "evt_achat_2", "checkout.session.completed", session).status_code == 200
-    assert _credits(email) == {"standard": 0, "hd": 4, "premium": 0}
+    assert _credits(email) == {"standard": 0, "hd": 4, "premium": 0, "elite": 0, "prestige": 0, "diamant": 0}
     user = user_by_email(email)
     assert user.ever_paid and account.storage_limit(user) == 50 and user.stripe_customer_id == "cus_achat1"
 
@@ -327,7 +327,7 @@ def test_choices_default_and_reserve(client):
         res = account.reserve(s, user, use="standard")
         assert res.source == "pack" and res.tier == "standard" and not res.watermark
         assert account.reserve(s, user, use="standard") is None
-        assert account.credits_by_tier(s, user) == {"standard": 0, "hd": 0, "premium": 2}
+        assert account.credits_by_tier(s, user) == {"standard": 0, "hd": 0, "premium": 2, "elite": 0, "prestige": 0, "diamant": 0}
         s.rollback()
     finally:
         s.close()
@@ -429,7 +429,8 @@ def test_admin_prices_codes_and_credits(client):
     assert not admin_routes.shop_price_ok("beaucoup")
     client.app.dependency_overrides[require_admin] = lambda: boss
     try:
-        prices = {"group": "boutique", "shop_price_standard": "0,10", "shop_price_hd": "8", "shop_price_premium": "9"}
+        prices = {"group": "boutique", "shop_price_standard": "0,10", "shop_price_hd": "8", "shop_price_premium": "9",
+                  "shop_price_elite": "20", "shop_price_prestige": "35", "shop_price_diamant": "45"}
         client.post("/admin/reglages", data={"csrf": csrf(client), **prices})
         assert shop.unit_price("standard") == 600 and cfg.get("shop_price_standard") == "6"
         client.post("/admin/reglages", data={"csrf": csrf(client), **dict(prices, shop_price_standard="6,5")})

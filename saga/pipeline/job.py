@@ -165,7 +165,8 @@ def _make(db: Session, ep: Episode) -> None:
             ending="single" if single else ("finale" if is_final else ""), adult=profile.is_adult(user),
             voices=[(r.name, r.gender) for r in cast.load(story.voice_cast).values()])
         script = writer.write_with_claude(request, cfg.get("anthropic_api_key", db),
-                                          translate(user.lang, REFUSAL_FALLBACK))
+                                          translate(user.lang, REFUSAL_FALLBACK),
+                                          max_tokens=writer.token_budget(scene_count(tier)))
     if script.cost_usd:
         spent += costs.record(db, provider="anthropic", kind="text", usd=script.cost_usd,
                               detail=script.model, user_id=user.id, episode_id=ep.id)
@@ -180,7 +181,7 @@ def _make(db: Session, ep: Episode) -> None:
         db.commit()
         costs.check_spend_alert(db)
         return
-    ai = bool(ep.ai_video)
+    ai = bool(ep.ai_video) and not tier.is_long  # pas de vraie vidéo IA pour une vidéo longue (trop coûteux)
     if ai and not aivideo.available(db):
         raise aivideo.VideoError("Vidéo IA indisponible : clé fal.ai absente ou vidéo IA coupée dans Réglages.")
     scenes = fit_scenes(script.scenes, aivideo.scene_count(tier, db) if ai else scene_count(tier))

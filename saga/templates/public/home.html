@@ -166,14 +166,19 @@
       <a class="more" href="/{{ lang }}/tarifs">{{ _("Voir les tarifs") }} {{ icon("arrow-right") }}</a>
     </div>
     <div class="plans plans-mini">
-      {% for t in formules %}
+      {% for t in formules if not tiers[t].is_long %}
         <a class="plan{% if t == 'hd' %} plan-reco{% endif %}" href="/{{ lang }}/tarifs">
           {% if t == 'hd' %}<span class="ribbon">{{ _("Recommandé") }}</span>{% endif %}
           <h3>{{ formule_name(t) }}</h3>
           <p><span class="price">{{ eur(prices[t]) }}</span><span class="per">{{ _("par vidéo") }}</span></p>
-          <p class="muted small">{% if t == 'premium' %}{{ _("1080p premium, jusqu'à {s} secondes", s=tiers[t].max_seconds) }}{% elif t == 'hd' %}{{ _("1080p, jusqu'à {s} secondes", s=tiers[t].max_seconds) }}{% else %}{{ _("720p, jusqu'à {s} secondes", s=tiers[t].max_seconds) }}{% endif %}</p>
+          <p class="muted small">{{ _("{q}, jusqu'à {s} secondes", q=quality_of(t), s=tiers[t].max_seconds) }}</p>
         </a>
       {% endfor %}
+        <a class="plan" href="/{{ lang }}/tarifs#longues">
+          <h3>{{ _("Vidéos longues") }}</h3>
+          <p><span class="per per-from">{{ _("dès") }}</span><span class="price">{{ eur(prices['elite']) }}</span><span class="per">{{ _("par vidéo") }}</span></p>
+          <p class="muted small">{{ _("{a}, {b} et {c} : de 3 à 6 minutes, jusqu'en 4K", a=formule_name('elite'), b=formule_name('prestige'), c=formule_name('diamant')) }}</p>
+        </a>
     </div>
     <p class="muted small">{{ _("Achat unique ou abonnement chaque jour, semaine ou mois. Une vidéo gratuite chaque mois pour essayer.") }}</p>
   </div>

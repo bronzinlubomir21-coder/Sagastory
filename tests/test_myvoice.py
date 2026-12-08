@@ -185,7 +185,7 @@ def test_text_is_cut_for_the_voice_model(monkeypatch, tmp_path):
 def _scripted(monkeypatch):
     monkeypatch.setattr(job, "providers", lambda db=None: {"text": "anthropic", "image": "demo", "voice": "openai"})
 
-    def fake_claude(request_text, api_key, ui_refusal):
+    def fake_claude(request_text, api_key, ui_refusal, max_tokens=16000):
         script = writer.write_demo(idea="", language="fr", tier=TIERS["standard"], episode_no=1, genre="romance")
         script.cast = [{"name": "Léa", "gender": "f", "voice": ""}, {"name": "Marc", "gender": "m", "voice": ""}]
         script.scenes[1].lines = [writer.Line("narrator", "Plus tard."), writer.Line("Marc", "C'était bien ?"),

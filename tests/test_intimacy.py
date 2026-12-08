@@ -104,7 +104,7 @@ def _scripted(monkeypatch, seen):
     """Écriture « Claude » simulée : une scène derrière la porte, avec son bruitage."""
     monkeypatch.setattr(job, "providers", lambda db=None: {"text": "anthropic", "image": "demo", "voice": "demo"})
 
-    def fake_claude(request_text, api_key, ui_refusal):
+    def fake_claude(request_text, api_key, ui_refusal, max_tokens=16000):
         seen.append(request_text)
         script = writer.write_demo(idea="", language="fr", tier=TIERS["standard"], episode_no=1,
                                    genre="romance")

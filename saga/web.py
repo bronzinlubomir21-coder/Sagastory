@@ -19,7 +19,7 @@ from .db import get_db, utcnow
 from .i18n import UI_LANG_NAMES, UI_LANGS, translate
 from .icons import icon
 from .models import User, UserSession
-from .plans import formule_name, genre_name, plan_name
+from .plans import FORMULES, LONG_FORMULES, formule_name, genre_name, plan_name, quality_label, ready_time
 from .security import (CSRF_COOKIE, SESSION_COOKIE, csrf_valid, hash_ip, new_token,
                        session_lifetime, token_hash)
 
@@ -189,6 +189,10 @@ def render(request: Request, name: str, status_code: int = 200, **ctx):
         "flash_error": flash_key in FLASH_ERRORS,
         "plan_name": lambda key: plan_name(key, lang),
         "formule_name": lambda key: formule_name(key, lang),
+        "all_formules": FORMULES,
+        "long_formules": LONG_FORMULES,
+        "quality_of": quality_label,
+        "ready_time": ready_time,
         "per": lambda interval: translate(lang, PER_INTERVAL.get(interval, "")),
         "each": lambda interval: translate(lang, EACH_INTERVAL.get(interval, "")),
         "genre_name": lambda key: genre_name(key, lang),

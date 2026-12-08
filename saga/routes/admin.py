@@ -38,7 +38,8 @@ SETTING_GROUPS = {
              "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "price_sfx_per_second",
              "price_clone_per_1k_chars",
              "spend_alert_eur"],
-    "boutique": ["shop_price_standard", "shop_price_hd", "shop_price_premium"],
+    "boutique": ["shop_price_standard", "shop_price_hd", "shop_price_premium",
+                 "shop_price_elite", "shop_price_prestige", "shop_price_diamant"],
     "site": ["enabled_genres", "min_age", "max_signups_per_ip", "indexing_enabled"],
     "mail": ["smtp_host", "smtp_port", "smtp_user", "mail_from", "contact_email"],
     "legal": ["legal_editor", "legal_address", "legal_registration", "legal_vat", "legal_phone",
@@ -56,8 +57,10 @@ NUMBERS = {"usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "p
            "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "price_sfx_per_second",
              "price_clone_per_1k_chars",
            "spend_alert_eur", "min_age",
-           "max_signups_per_ip", "smtp_port", "shop_price_standard", "shop_price_hd", "shop_price_premium"}
-SHOP_PRICES = ("shop_price_standard", "shop_price_hd", "shop_price_premium")
+           "max_signups_per_ip", "smtp_port", "shop_price_standard", "shop_price_hd", "shop_price_premium",
+           "shop_price_elite", "shop_price_prestige", "shop_price_diamant"}
+SHOP_PRICES = ("shop_price_standard", "shop_price_hd", "shop_price_premium",
+               "shop_price_elite", "shop_price_prestige", "shop_price_diamant")
 
 
 def _date(value: str) -> datetime | None:
@@ -558,9 +561,10 @@ def videos_create(request: Request, idea: str = Form(""), genre: str = Form("mys
     single = kind == "single"
     story = stories.new_story(db, admin, genre, language, voice, single=single)
     ep = stories.create_episode(db, admin, story, idea, reservation, final=single)
-    ep.ai_video = bool(ai_video) and aivideo.available(db)
+    # Pas de vraie vidéo IA pour une vidéo longue (des dizaines de plans filmés : bien trop cher)
+    ep.ai_video = bool(ai_video) and aivideo.available(db) and not TIERS[tier].is_long
     db.commit()
-    enqueue_episode(ep.id, priority=True)
+    enqueue_episode(ep.id, priority=True, long=TIERS[tier].is_long)
     return redirect(f"/app/episode/{ep.id}")
 
 

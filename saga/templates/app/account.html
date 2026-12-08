@@ -14,7 +14,7 @@
       <dt>{{ _("Entreprise") }}</dt><dd>{{ user.company_name }}{% if user.siret %} · <span class="muted">SIRET {{ user.siret }}</span>{% endif %}</dd>
       {% endif %}
       <dt>{{ _("Adresse e-mail") }}</dt><dd>{{ user.email }}{% if not user.email_verified_at %} <span class="badge badge-failed">{{ _("à confirmer") }}</span>{% endif %}</dd>
-      <dt>{{ _("Mes crédits") }}</dt><dd>{% for t in ('standard', 'hd', 'premium') %}{{ formule_name(t) }} {{ q.credits[t] }}{% if not loop.last %} · {% endif %}{% endfor %}{% if q.unlimited %} · <strong>{{ _("Création illimitée {f}", f=formule_name(q.unlimited)) }}</strong>{% endif %} · <a href="/app/boutique">{{ _("Boutique") }}</a></dd>
+      <dt>{{ _("Mes crédits") }}</dt><dd>{% for t in all_formules if q.credits[t] or t not in long_formules %}{{ formule_name(t) }} {{ q.credits[t] }}{% if not loop.last %} · {% endif %}{% endfor %}{% if q.unlimited %} · <strong>{{ _("Création illimitée {f}", f=formule_name(q.unlimited)) }}</strong>{% endif %} · <a href="/app/boutique">{{ _("Boutique") }}</a></dd>
       {% if q.plan.key not in ('free', 'admin') %}<dt>{{ _("Forfait offert") }}</dt><dd>{{ plan_name(q.plan.key) }}{% if user.comp_until %} · {{ _("jusqu'au {date}", date=date(user.comp_until)) }}{% endif %}</dd>{% endif %}
       <dt>{{ _("Inscrit le") }}</dt><dd>{{ date(user.created_at) }}</dd>
     </dl>

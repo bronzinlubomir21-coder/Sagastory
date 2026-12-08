@@ -8,18 +8,23 @@
 
 {% macro formule_features(t, tier) -%}
 <ul class="ticks">
+  <li>{{ _("Qualité {q}", q=quality_of(t)) }}</li>
+  {% if tier.fps > 30 %}<li>{{ _("{n} images par seconde : mouvements plus fluides", n=tier.fps) }}</li>{% endif %}
   {% if t == 'premium' %}
-    <li>{{ _("1080p premium : images haut de gamme, 2× plus d'images par minute") }}</li>
+    <li>{{ _("Images haut de gamme, 2× plus d'images par minute") }}</li>
     <li>{{ _("Voix expressives") }}</li>
-  {% elif t == 'hd' %}
-    <li>{{ _("Qualité 1080p") }}</li>
-  {% else %}
-    <li>{{ _("Qualité 720p") }}</li>
+  {% elif tier.is_long %}
+    <li>{{ _("Images haut de gamme, voix expressives") }}</li>
   {% endif %}
-  <li>{{ _("Jusqu'à {s} secondes par vidéo", s=tier.max_seconds) }}</li>
+  {% if tier.is_long %}
+    <li>{{ _("Jusqu'à {m} minutes par vidéo", m=tier.max_seconds // 60) }}</li>
+  {% else %}
+    <li>{{ _("Jusqu'à {s} secondes par vidéo", s=tier.max_seconds) }}</li>
+  {% endif %}
   <li>{{ _("Sans filigrane") }}</li>
   <li>{{ _("Choix de la voix") }}</li>
   {% if t == 'premium' %}<li>{{ _("Fabrication prioritaire") }}</li>{% endif %}
+  {% if tier.is_long %}<li>{{ _("Prête en {r} environ", r=ready_time(t)) }}</li>{% endif %}
 </ul>
 {%- endmacro %}
 

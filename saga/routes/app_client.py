@@ -19,7 +19,7 @@ from ..pipeline import cast, clone
 from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
 from ..plans import (DEFAULT_VOICE, GENRES, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICE_SAMPLE, VOICES,
-                     formule_name, plan_name)
+                     formule_name, plan_name, quality_label)
 from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
 from ..services import account, billing, company, deletion, myvoice, profile, sharing, stories, tokens
 from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
@@ -112,7 +112,7 @@ def launch(db: Session, user: User, story: Story, prompt: str, reservation: acco
     # Fabrication prioritaire : forfait qui la donne, ou vidéo de la formule Pro (crédit ou création illimitée)
     priority = account.effective_plan(user).priority or (reservation.source in account.PAID_SOURCES
                                                          and reservation.tier == "premium")
-    enqueue_episode(ep.id, priority=priority)
+    enqueue_episode(ep.id, priority=priority, long=TIERS[reservation.tier].is_long)
     return ep
 
 
@@ -140,11 +140,19 @@ def use_options(db: Session, user: User, lang: str, prefer: str | None = None) -
     out = []
     for c in options:
         tier = TIERS[c.tier]
-        quality = "720p" if c.tier == "standard" else ("1080p premium" if c.tier == "premium" else "1080p")
-        if c.is_unlimited:
+        quality = quality_label(c.tier)
+        if c.is_unlimited and tier.is_long:
+            label = translate(lang, "Création illimitée {f} · {q}, {m} min", f=formule_name(c.tier, lang),
+                              q=quality, m=tier.max_seconds // 60)
+            count = "∞"
+        elif c.is_unlimited:
             label = translate(lang, "Création illimitée {f} · {q}, {s} s", f=formule_name(c.tier, lang),
                               q=quality, s=tier.max_seconds)
             count = "∞"
+        elif c.is_credit and tier.is_long:
+            label = translate(lang, "Crédit {f} · {q}, {m} min", f=formule_name(c.key, lang), q=quality,
+                              m=tier.max_seconds // 60)
+            count = left(c.count, False)
         elif c.is_credit:
             label = translate(lang, "Crédit {f} · {q}, {s} s", f=formule_name(c.key, lang), q=quality,
                               s=tier.max_seconds)

@@ -22,7 +22,7 @@ from ..plans import Tier
 from .images import fit_cover
 from .music import make_music
 
-FPS = 30
+FPS = 30          # images par seconde par défaut (une formule peut en avoir plus : tier.fps)
 LEAD = 0.15       # petit silence avant la voix de chaque scène
 TAIL = 0.30       # respiration après chaque scène
 END_CARD = 2.2    # durée du carton « À suivre… »
@@ -52,18 +52,19 @@ class Timing:
     tempo: float
     frames: list[int]
     speech: list[float]
+    fps: int = FPS
 
     @property
     def starts(self) -> list[float]:
         out, t = [], 0
         for f in self.frames:
-            out.append(t / FPS)
+            out.append(t / self.fps)
             t += f
         return out
 
     @property
     def total(self) -> float:
-        return sum(self.frames) / FPS
+        return sum(self.frames) / self.fps
 
 
 @dataclass
@@ -90,8 +91,8 @@ def probe_duration(path: Path) -> float:
 
 # --- Calcul des durées -------------------------------------------------------------
 
-def plan_timing(durations: list[float], max_seconds: float) -> Timing:
-    """Durée de chaque plan ; la voix est légèrement accélérée si le total dépasse."""
+def plan_timing(durations: list[float], max_seconds: float, fps: int = FPS) -> Timing:
+    """Durée de chaque plan (en images) ; la voix est légèrement accélérée si le total dépasse."""
     n = len(durations)
     fixed = n * (LEAD + TAIL) + END_CARD
     budget = max_seconds - 0.3
@@ -103,8 +104,8 @@ def plan_timing(durations: list[float], max_seconds: float) -> Timing:
     frames = []
     for i, s in enumerate(speech):
         seconds = LEAD + s + TAIL + (END_CARD if i == n - 1 else 0.0)
-        frames.append(max(FPS // 2, math.ceil(seconds * FPS)))
-    return Timing(tempo, frames, speech)
+        frames.append(max(fps // 2, math.ceil(seconds * fps)))
+    return Timing(tempo, frames, speech, fps)
 
 
 # --- Voix off ---------------------------------------------------------------------
@@ -114,7 +115,7 @@ def build_narration(scenes: list[RenderScene], timing: Timing, work: Path) -> Pa
     parts: list[str] = []
     for i, sc in enumerate(scenes):
         inputs += ["-i", str(sc.audio)]
-        seg = timing.frames[i] / FPS
+        seg = timing.frames[i] / timing.fps
         chain = f"[{i}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono"
         if timing.tempo > 1.001:
             chain += f",atempo={timing.tempo:.4f}"
@@ -142,7 +143,7 @@ def build_effects(scenes: list[RenderScene], timing: Timing, work: Path) -> Path
     parts: list[str] = []
     for k, (i, path) in enumerate(items):
         inputs += ["-i", str(path)]
-        seg = max(0.5, timing.frames[i] / FPS - (END_CARD if i == len(scenes) - 1 else 0.0))
+        seg = max(0.5, timing.frames[i] / timing.fps - (END_CARD if i == len(scenes) - 1 else 0.0))
         fade = min(0.6, seg / 4)
         parts.append(f"[{k}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,"
                      f"loudnorm=I=-25:TP=-3:LRA=11,aresample=44100,"
@@ -180,16 +181,16 @@ def motion(kind: str, frames: int) -> tuple[str, str, str]:
 
 
 def render_clip(index: int, image: Path, frames: int, tier: Tier, work: Path) -> Path:
-    w, h = tier.width, tier.height
+    w, h = tier.frame
     z, x, y = motion(MOTIONS[index % len(MOTIONS)], frames)
     # L'image est d'abord agrandie deux fois : le mouvement est plus fluide.
     vf = (f"scale={w * 2}:{h * 2}:flags=lanczos,"
-          f"zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={FPS},"
+          f"zoompan=z='{z}':x='{x}':y='{y}':d={frames}:s={w}x{h}:fps={tier.fps},"
           f"setsar=1,format=yuv420p")
     out = work / f"clip_{index:03d}.mp4"
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(image), "-vf", vf,
          "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
-         "-r", str(FPS), "-an", str(out)])
+         "-r", str(tier.fps), "-an", str(out)])
     return out
 
 
@@ -197,17 +198,17 @@ def render_video_clip(index: int, video: Path, frames: int, tier: Tier, work: Pa
     """Plan filmé par l'IA, recadré au format de la vidéo et calé sur la durée de la scène.
 
     Trop court : il est un peu ralenti (au plus x1,3), puis sa dernière image reste affichée."""
-    w, h = tier.width, tier.height
-    need = frames / FPS
+    w, h = tier.frame
+    need = frames / tier.fps
     have = max(0.5, probe_duration(video))
     slow = min(1.3, max(1.0, need / have))
     vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},"
-          f"setpts={slow:.4f}*PTS,fps={FPS},tpad=stop_mode=clone:stop_duration={need + 1:.2f},"
+          f"setpts={slow:.4f}*PTS,fps={tier.fps},tpad=stop_mode=clone:stop_duration={need + 1:.2f},"
           f"setsar=1,format=yuv420p")
     out = work / f"clip_{index:03d}.mp4"
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf", vf,
          "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
-         "-r", str(FPS), "-an", str(out)])
+         "-r", str(tier.fps), "-an", str(out)])
     return out
 
 
@@ -379,19 +380,23 @@ def build_ass(*, scenes: list[RenderScene], timing: Timing, tier: Tier, genre: s
 # --- Assemblage final --------------------------------------------------------------
 
 def final_mux(video: Path, narration: Path, music: Path, out: Path, total: float,
-              metadata: dict[str, str], work: Path, effects: Path | None = None) -> None:
+              metadata: dict[str, str], work: Path, effects: Path | None = None,
+              size: tuple[int, int] | None = None, fps: int = FPS) -> None:
+    """size : taille finale si elle dépasse celle des plans (2K, 4K) ; les sous-titres sont écrits
+    après l'agrandissement, donc nets."""
     if effects is not None:
         mix = "[1:a][m][3:a]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
     else:
         mix = "[1:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-    graph = ("[0:v]ass=subs.ass,fade=t=in:st=0:d=0.35[v];"
+    upscale = f"scale={size[0]}:{size[1]}:flags=lanczos," if size else ""
+    graph = (f"[0:v]{upscale}ass=subs.ass,fade=t=in:st=0:d=0.35[v];"
              "[2:a]volume=0.14[m];"
              + mix + "aformat=sample_rates=44100:channel_layouts=stereo[a]")
     extra = ["-i", effects.name] if effects is not None else []
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", video.name, "-i", narration.name,
            "-i", music.name, *extra, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-profile:v", "high",
-           "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "160k",
+           "-pix_fmt", "yuv420p", "-r", str(fps), "-c:a", "aac", "-b:a", "160k",
            "-t", f"{total:.3f}", "-movflags", "+faststart+use_metadata_tags"]
     for key, value in metadata.items():
         cmd += ["-metadata", f"{key}={value}"]
@@ -419,7 +424,7 @@ def render(*, scenes: list[RenderScene], tier: Tier, genre: str, language: str, 
     if not scenes:
         raise RenderError("Aucune scène à monter.")
     durations = [probe_duration(sc.audio) for sc in scenes]
-    timing = plan_timing(durations, tier.max_seconds)
+    timing = plan_timing(durations, tier.max_seconds, tier.fps)
     narration = build_narration(scenes, timing, work)
     effects = build_effects(scenes, timing, work)
     music = work / "music.wav"
@@ -431,7 +436,9 @@ def render(*, scenes: list[RenderScene], tier: Tier, genre: str, language: str, 
         scenes=scenes, timing=timing, tier=tier, genre=genre, language=language, labels=labels,
         watermark=watermark, story_title=story_title, episode_title=episode_title,
         episode_no=episode_no), encoding="utf-8")
-    final_mux(video, narration, music, out, timing.total, metadata, work, effects)
+    final = (tier.width, tier.height)
+    final_mux(video, narration, music, out, timing.total, metadata, work, effects,
+              size=final if final != tier.frame else None, fps=tier.fps)
     if on_progress:
         on_progress(1.0)
     if scenes[0].image is not None:

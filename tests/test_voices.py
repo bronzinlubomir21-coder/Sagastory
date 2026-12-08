@@ -95,7 +95,7 @@ def _dialogue(monkeypatch, seen):
     """Écriture simulée : le narrateur, puis Léa et Marc qui se répondent."""
     monkeypatch.setattr(job, "providers", lambda db=None: {"text": "anthropic", "image": "demo", "voice": "demo"})
 
-    def fake_claude(request_text, api_key, ui_refusal):
+    def fake_claude(request_text, api_key, ui_refusal, max_tokens=16000):
         seen.append(request_text)
         script = writer.write_demo(idea="", language="fr", tier=TIERS["standard"], episode_no=1, genre="romance")
         script.cast = [{"name": "Léa", "gender": "f", "voice": "warm woman"},

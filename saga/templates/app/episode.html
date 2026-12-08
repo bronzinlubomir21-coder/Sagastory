@@ -11,7 +11,11 @@
     <div class="making" data-poll="/app/episode/{{ ep.id }}/etat">
       <p class="making-label" data-label>{{ _(label) }}</p>
       <progress max="100" value="{{ ep.progress }}" data-progress>{{ ep.progress }} %</progress>
+      {% if ep.tier in long_formules %}
+      <p class="muted small">{{ _("Une vidéo longue prend environ {r}. Tu peux fermer cette page : la vidéo t'attendra dans « Mes histoires ».", r=ready_time(ep.tier)) }}</p>
+      {% else %}
       <p class="muted small">{{ _("Cela prend en général 2 à 5 minutes. Tu peux fermer cette page : la vidéo t'attendra dans « Mes histoires ».") }}</p>
+      {% endif %}
     </div>
   {% elif ep.status == 'refused' %}
     <div class="notice notice-error">

@@ -31,8 +31,8 @@
     {{ m.csrf_field() }}<input type="hidden" name="group" value="ia">
     <div class="row">{{ text('text_model', 'Modèle de texte') }}{{ select('text_effort', 'Effort de réflexion') }}</div>
     <div class="row">{{ select('image_provider', 'Images') }}{{ select('voice_provider', 'Voix') }}</div>
-    <div class="row">{{ text('image_model_standard', 'Modèle image (720p et 1080p)') }}{{ text('image_quality_standard', 'Qualité image (low, medium, high)') }}</div>
-    <div class="row">{{ text('image_model_premium', 'Modèle image premium') }}{{ text('image_quality_premium', 'Qualité image premium') }}</div>
+    <div class="row">{{ text('image_model_standard', 'Modèle image (Standard et HD)') }}{{ text('image_quality_standard', 'Qualité image (low, medium, high)') }}</div>
+    <div class="row">{{ text('image_model_premium', 'Modèle image premium (Pro et vidéos longues)') }}{{ text('image_quality_premium', 'Qualité image premium') }}</div>
     <div class="row">{{ text('fal_model_standard', 'Modèle fal.ai') }}{{ text('fal_model_premium', 'Modèle fal.ai premium') }}</div>
     <div class="row">{{ text('voice_model_standard', 'Modèle de voix') }}{{ text('voice_model_premium', 'Modèle de voix premium') }}</div>
     <div class="row">{{ select('ai_video_mode', 'Vraie vidéo IA (fal.ai)') }}{{ select('ai_video_style', 'Style de la vidéo IA') }}{{ select('video_clip_seconds', 'Durée d\'un plan vidéo (s)') }}{{ text('fal_video_model', 'Modèle vidéo fal.ai') }}</div>
@@ -60,7 +60,8 @@
   <summary>Boutique : prix d'une vidéo</summary>
   <form method="post" class="form">
     {{ m.csrf_field() }}<input type="hidden" name="group" value="boutique">
-    <div class="row">{{ text('shop_price_standard', 'Standard (720p, 30 s) : € TTC') }}{{ text('shop_price_hd', 'HD (1080p, 60 s) : € TTC') }}{{ text('shop_price_premium', 'Pro (1080p premium, 90 s) : € TTC') }}</div>
+    <div class="row">{{ text('shop_price_standard', 'Standard (720p, 30 s) : € TTC') }}{{ text('shop_price_hd', 'HD (2K, 60 s) : € TTC') }}{{ text('shop_price_premium', 'Pro (2K premium, 90 s) : € TTC') }}</div>
+    <div class="row">{{ text('shop_price_elite', 'Élite (vidéo longue 2K, 3 min) : € TTC') }}{{ text('shop_price_prestige', 'Prestige (vidéo longue 4K, 6 min) : € TTC') }}{{ text('shop_price_diamant', 'Diamant (vidéo longue 4K 60 fps, 6 min) : € TTC') }}</div>
     <p class="hint">Le même prix par vidéo vaut pour l'achat unique et l'abonnement. Un nouveau prix s'applique aux achats suivants ; les abonnements en cours gardent leur prix (une hausse doit leur être annoncée 30 jours avant, voir les CGV).</p>
     <button class="btn btn-sm" type="submit">Enregistrer</button>
   </form>
