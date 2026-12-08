@@ -37,6 +37,16 @@
     {% else %}
       <p class="muted small">{{ _("Les personnages qui parlent ont chacun leur propre voix, différente de celle du narrateur.") }}</p>
     {% endif %}
+    {% if own_ready %}
+      <label>{{ _("Ma voix") }}
+        <select name="own_voice">
+          <option value="">{{ _("Non, la voix choisie ci-dessus") }}</option>
+          <option value="me"{% if own_voice == 'me' %} selected{% endif %}>{{ _("Ma voix pour le narrateur") }}</option>
+          <option value="me_all"{% if own_voice == 'me_all' %} selected{% endif %}>{{ _("Ma voix pour tout le monde (transformée pour chaque personnage)") }}</option>
+        </select></label>
+    {% elif own_allowed %}
+      <p class="muted small"><a href="/app/ma-voix">{{ _("Raconter avec ta propre voix ? Enregistre-la en 3 minutes.") }}</a></p>
+    {% endif %}
     <p class="muted small">{{ _("Vidéo de {s} secondes au plus, en {q}.", s=tier.max_seconds, q=('720p' if tier.key == 'standard' else ('1080p premium' if tier.key == 'premium' else '1080p'))) }}</p>
     <button class="btn btn-lg btn-block" type="submit"{% if blocked or q.full %} disabled{% endif %}>{{ _("Fabriquer la vidéo") }}</button>
   </form>

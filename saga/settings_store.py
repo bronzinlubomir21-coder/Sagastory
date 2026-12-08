@@ -37,6 +37,9 @@ DEFAULTS: dict[str, tuple[str, bool, str | None]] = {
     # Bruitages d'ambiance sous la voix (fal.ai) : on | off
     "sfx_mode": ("on", False, None),
     "dialogue_voices": ("on", False, None),
+    "own_voice_mode": ("admin", False, None),
+    "fal_clone_model": ("fal-ai/chatterbox/text-to-speech/multilingual", False, None),
+    "price_clone_per_1k_chars": ("0.025", False, None),
     "fal_sfx_model": ("fal-ai/elevenlabs/sound-effects/v3", False, None),
     "voice_provider": ("openai", False, None),           # openai | demo
     "voice_model_standard": ("gpt-4o-mini-tts", False, None),

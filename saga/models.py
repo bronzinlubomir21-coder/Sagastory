@@ -399,3 +399,23 @@ class EmailRecord(Base):
     trial_used_at: Mapped[datetime | None] = mapped_column(DateTime)  # 1er abonnement (avec ou sans essai)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)     # dernier compte supprimé
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class UserVoice(Base):
+    """La voix d'un client, enregistrée par lui-même dans le navigateur, avec son accord.
+
+    Les fichiers sont rangés hors du site public (voices/<id du compte>/) et effacés dès que
+    le client supprime sa voix ou son compte. Seuls ses propres vidéos peuvent l'utiliser."""
+    __tablename__ = "user_voices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(12), default="recording")  # recording | ready
+    language: Mapped[str] = mapped_column(String(8), default="fr")  # langue des phrases lues
+    script_json: Mapped[str] = mapped_column(Text, default="[]")  # phrases à lire (la 1re : l'accord)
+    takes_json: Mapped[str] = mapped_column(Text, default="{}")  # n° de phrase -> durée en secondes
+    consent_text: Mapped[str | None] = mapped_column(Text)
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

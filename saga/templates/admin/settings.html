@@ -37,7 +37,8 @@
     <div class="row">{{ text('voice_model_standard', 'Modèle de voix') }}{{ text('voice_model_premium', 'Modèle de voix premium') }}</div>
     <div class="row">{{ select('ai_video_mode', 'Vraie vidéo IA (fal.ai)') }}{{ select('ai_video_style', 'Style de la vidéo IA') }}{{ select('video_clip_seconds', 'Durée d\'un plan vidéo (s)') }}{{ text('fal_video_model', 'Modèle vidéo fal.ai') }}</div>
     <div class="row">{{ select('sfx_mode', 'Bruitages d\'ambiance (fal.ai)') }}{{ text('fal_sfx_model', 'Modèle de bruitages fal.ai') }}</div>
-    <div class="row">{{ select('dialogue_voices', 'Une voix pour chaque personnage qui parle') }}</div>
+    <div class="row">{{ select('dialogue_voices', 'Une voix pour chaque personnage qui parle') }}{{ select('own_voice_mode', 'Voix du client (enregistrée par lui)') }}{{ text('fal_clone_model', 'Modèle fal.ai pour la voix du client') }}</div>
+    <p class="hint">Voix du client : « off » = coupée ; « admin » = seulement toi (test) ; « all » = tous les clients majeurs. Elle est fabriquée par fal.ai à partir d'un extrait enregistré en direct par le client, avec son accord lu à voix haute.</p>
     <p class="hint">Vraie vidéo IA : « off » = images animées pour tous ; « admin » = seulement tes vidéos (test) ; « all » = toutes les vidéos, clients compris (coûte bien plus cher : revois les quotas avant). Style : cartoon3d = dessin animé 3D, cartoon2d = dessin animé 2D, realiste = film.</p>
     <button class="btn btn-sm" type="submit">Enregistrer</button>
   </form>
@@ -49,7 +50,7 @@
     {{ m.csrf_field() }}<input type="hidden" name="group" value="prix">
     <div class="row">{{ text('spend_alert_eur', 'Alerte e-mail au-delà de (€ par jour)') }}{{ text('usd_to_eur', 'Taux dollar → euro') }}</div>
     <div class="row">{{ text('price_text_in_per_mtok', 'Texte : $ par million de jetons lus') }}{{ text('price_text_out_per_mtok', 'Texte : $ par million de jetons écrits') }}</div>
-    <div class="row">{{ text('price_image_standard', 'Image : $ pièce') }}{{ text('price_image_premium', 'Image premium : $ pièce') }}{{ text('price_voice_per_1k_chars', 'Voix : $ pour 1 000 caractères') }}{{ text('price_video_per_second', 'Vidéo IA : $ par seconde') }}{{ text('price_sfx_per_second', 'Bruitage : $ par seconde') }}</div>
+    <div class="row">{{ text('price_image_standard', 'Image : $ pièce') }}{{ text('price_image_premium', 'Image premium : $ pièce') }}{{ text('price_voice_per_1k_chars', 'Voix : $ pour 1 000 caractères') }}{{ text('price_video_per_second', 'Vidéo IA : $ par seconde') }}{{ text('price_sfx_per_second', 'Bruitage : $ par seconde') }}{{ text('price_clone_per_1k_chars', 'Voix du client : $ pour 1 000 caractères') }}</div>
     <p class="hint">Ces prix servent à estimer la dépense affichée sur le tableau de bord. Mets-les à jour si les fournisseurs changent leurs tarifs.</p>
     <button class="btn btn-sm" type="submit">Enregistrer</button>
   </form>

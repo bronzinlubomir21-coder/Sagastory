@@ -24,7 +24,7 @@ log = logging.getLogger("saga")
 
 # Adresses qui restent ouvertes quand le site est fermé au public
 OPEN_PREFIXES = ("/static/", "/setup/", "/admin", "/reinitialiser/", "/langue/", "/stripe/", "/invitation/",
-                 "/verifier/")
+                 "/verifier/", "/voix-ref/")
 OPEN_PATHS = {"/sante", "/robots.txt", "/deconnexion", "/favicon.ico", "/manifest.webmanifest",
               "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
 OPEN_LANG_PAGES = {"connexion", "mot-de-passe-oublie"}
@@ -73,10 +73,12 @@ def create_app() -> FastAPI:
     app = FastAPI(title="SagaStory", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
-    from .routes import admin, app_client, auth, billing, donate, public
+    from .routes import admin, app_client, auth, billing, donate, myvoice, public
     app.include_router(billing.webhook_router)
     app.include_router(auth.router)
     app.include_router(app_client.router)
+    app.include_router(myvoice.router)
+    app.include_router(myvoice.public_router)
     app.include_router(billing.router)
     app.include_router(donate.router)
     app.include_router(admin.router)
@@ -114,7 +116,8 @@ def create_app() -> FastAPI:
         h.setdefault("X-Content-Type-Options", "nosniff")
         h.setdefault("X-Frame-Options", "DENY")
         h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        mic = "(self)" if request.url.path == "/app/ma-voix" else "()"  # le micro : seulement pour « Ma voix »
+        h.setdefault("Permissions-Policy", f"camera=(), microphone={mic}, geolocation=(), payment=()")
         h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
         h.setdefault("Content-Security-Policy",
                      "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "

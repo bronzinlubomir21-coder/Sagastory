@@ -5,6 +5,7 @@
 - fabrications bloquées marquées en échec (et rendues au quota) ;
 - impayé depuis plus de 7 jours : retour en Gratuit ;
 - partenaires : rappel 7 jours avant la fin, puis fin de la période offerte ;
+- « Ma voix » commencée puis abandonnée depuis 7 jours : enregistrements effacés ;
 - purge des données dont la durée de conservation est passée.
 """
 from __future__ import annotations
@@ -20,10 +21,10 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import create_all, new_session, utcnow
 from .models import (AuditLog, ContactMessage, EmailToken, Episode, ModerationEvent, OutboxEmail,
-                     StripeEvent, User, UserSession, VideoUsage)
+                     StripeEvent, User, UserSession, UserVoice, VideoUsage)
 from .pipeline import costs
 from .plans import FREE_RETENTION_DAYS, GRACE_DAYS
-from .services import account, billing, early, partners, registry, stories
+from .services import account, billing, early, myvoice, partners, registry, stories
 
 log = logging.getLogger("saga.scheduler")
 IN_PROGRESS = ("queued", "writing", "images", "voice", "rendering")
@@ -182,13 +183,25 @@ def sweep_orphans(db: Session) -> int:
     return count
 
 
+def abandoned_voices(db: Session) -> int:
+    """« Ma voix » commencée mais pas terminée depuis 7 jours : les enregistrements sont effacés."""
+    limit = utcnow() - timedelta(days=myvoice.ABANDON_DAYS)
+    rows = db.scalars(select(UserVoice).where(UserVoice.status == "recording", UserVoice.updated_at <= limit)).all()
+    for row in rows:
+        myvoice.delete_files(row.user_id)
+        db.delete(row)
+    db.commit()
+    return len(rows)
+
+
 def run_once() -> dict:
     report = {}
     db = new_session()
     try:
         for name, task in (("videos_effacees", expire_videos), ("espace", enforce_storage),
                            ("bloquees", unstick_jobs), ("impayes", end_unpaid), ("partenaires", partners.process),
-                           ("inactifs", inactive_accounts), ("ip", forget_ips), ("orphelins", sweep_orphans)):
+                           ("inactifs", inactive_accounts), ("ip", forget_ips), ("orphelins", sweep_orphans),
+                           ("voix_abandonnees", abandoned_voices)):
             try:
                 report[name] = task(db)
             except Exception:  # noqa: BLE001 - une tâche en échec n'arrête pas les autres

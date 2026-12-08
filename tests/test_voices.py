@@ -2,6 +2,7 @@
 import subprocess
 from pathlib import Path
 
+import pytest
 from sqlalchemy import select
 
 import saga.routes.app_client as app_client
@@ -14,6 +15,17 @@ from saga.plans import TIERS, VOICE_INFO
 
 IDEA = "Deux voisins se rencontrent pendant une panne de courant."
 
+
+
+@pytest.fixture(autouse=True)
+def _restore_settings():
+    """La base de test sert à tous les tests : le réglage changé ici est remis comme avant."""
+    yield
+    s = new_session()
+    for key, value in (("dialogue_voices", "on"),):
+        cfg.set_value(s, key, value)
+    s.commit()
+    s.close()
 
 def _tone(out: Path, seconds: float = 1.0, freq: int = 330) -> None:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
@@ -103,7 +115,7 @@ def test_episode_uses_one_voice_per_character(client, monkeypatch):
     _dialogue(monkeypatch, seen)
     spoken: list[tuple[str, str, str]] = []
 
-    def fake_voice(provider, *, text, voice, genre, tier, out, character=""):
+    def fake_voice(provider, *, text, voice, genre, tier, out, character="", own=None):
         spoken.append((voice, character, text))
         _tone(out, 1.0)
         return 0.0
@@ -148,7 +160,7 @@ def test_one_voice_only_when_switched_off(client, monkeypatch):
     s.close()
     used: set[str] = set()
 
-    def fake_voice(provider, *, text, voice, genre, tier, out, character=""):
+    def fake_voice(provider, *, text, voice, genre, tier, out, character="", own=None):
         used.add(voice)
         _tone(out, 1.0)
         return 0.0

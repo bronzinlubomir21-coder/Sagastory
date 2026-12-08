@@ -77,6 +77,21 @@
     </form>
   </details>
 
+  {% if voice_allowed or voice_row %}
+  <div class="card">
+    <h2>{{ _("Ma voix") }}</h2>
+    {% if voice_row and voice_row.status == 'ready' %}
+      <p>{{ _("Ta voix est enregistrée et sert seulement à tes vidéos.") }}</p>
+    {% else %}
+      <p>{{ _("Enregistre ta voix en 3 minutes pour raconter tes histoires avec elle.") }}</p>
+    {% endif %}
+    <p>{% if voice_allowed %}<a class="btn btn-ghost btn-sm" href="/app/ma-voix">{{ _("Gérer ma voix") }}</a>{% endif %}</p>
+    {% if voice_row and not voice_allowed %}
+      <form method="post" action="/app/ma-voix/supprimer">{{ m.csrf_field() }}<button class="btn btn-ghost btn-sm" type="submit">{{ _("Supprimer ma voix") }}</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+
   <div class="card">
     <h2>{{ _("Mes données") }}</h2>
     <p>{{ _("Télécharge une copie de toutes les informations de ton compte (format JSON).") }}</p>

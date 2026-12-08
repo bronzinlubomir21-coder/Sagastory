@@ -572,3 +572,13 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .shared-tag { color: var(--accent); }
 .story-shared { border-style: dashed; }
 .story-shared .story-head h3 { margin: 0 0 .2rem; }
+
+/* Ma voix : enregistrement guidé */
+.takes { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .75rem; }
+.take { border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.take[data-done="1"] { border-color: var(--accent); }
+.take-label { width: 100%; margin: 0; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.take-text { width: 100%; margin: 0; font-size: 1.05rem; line-height: 1.45; }
+.take-state { font-size: .9rem; color: var(--muted); }
+.take-state.is-bad { color: var(--danger, #e5484d); }
+.btn.is-recording { background: var(--danger, #e5484d); border-color: var(--danger, #e5484d); color: #fff; }

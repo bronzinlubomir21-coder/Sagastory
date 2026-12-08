@@ -8,6 +8,7 @@ import httpx
 
 from .. import settings_store as cfg
 from ..plans import Tier
+from . import clone
 
 TONE = {
     "mystere": "a captivating mystery narrator: low, intriguing, measured pace, with suspenseful pauses",
@@ -71,10 +72,16 @@ def openai_voice(text: str, voice: str, genre: str, tier: Tier, out: Path, api_k
 
 
 def generate(provider: str, *, text: str, voice: str, genre: str, tier: Tier, out: Path,
-             character: str = "") -> float:
-    """character : quelques mots sur le personnage qui parle ; vide pour le narrateur."""
+             character: str = "", own: "clone.Own | None" = None) -> float:
+    """character : quelques mots sur le personnage qui parle ; vide pour le narrateur.
+
+    voice « me » : la voix enregistrée par le client (own donne le lien vers son extrait)."""
     if provider == "demo":
         return demo_voice(text, out)
+    if voice == "me":
+        if own is None:
+            raise VoiceError("Ta voix n'est plus disponible : choisis une autre voix.")
+        return clone.generate(text, own, out)
     key = cfg.get("openai_api_key")
     if not key:
         raise VoiceError("Clé OpenAI manquante : ajoute-la dans Réglages.")

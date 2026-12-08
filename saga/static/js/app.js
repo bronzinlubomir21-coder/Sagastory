@@ -113,8 +113,87 @@
     Array.prototype.forEach.call(items, function (el) { io.observe(el); });
   }
 
+  // « Ma voix » : chaque phrase est enregistrée en direct au micro puis envoyée et vérifiée.
+  function voiceRecorder(box) {
+    var stream = null, rec = null, current = null, timer = null;
+    var csrf = (document.querySelector("input[name=csrf]") || {}).value || "";
+    var counter = box.querySelector("[data-count]");
+    var finish = document.querySelector("[data-voice-finish]");
+    var L = function (k) { return box.getAttribute("data-label-" + k) || ""; };
+    function refresh() {
+      var items = box.querySelectorAll("[data-take]");
+      var done = box.querySelectorAll("[data-take][data-done='1']").length;
+      if (counter) { counter.textContent = done + " / " + items.length; }
+      if (finish) { finish.disabled = done < items.length; }
+    }
+    function setState(item, text, bad) {
+      var st = item.querySelector("[data-state]");
+      st.textContent = text;
+      st.className = "take-state" + (bad ? " is-bad" : "");
+    }
+    function send(item, blob) {
+      var form = new FormData();
+      var ext = (blob.type.indexOf("mp4") >= 0 || blob.type.indexOf("aac") >= 0) ? "m4a" : "webm";
+      form.append("audio", blob, "prise." + ext);
+      setState(item, L("sending"));
+      fetch(box.getAttribute("data-url") + item.getAttribute("data-take"), {
+        method: "POST", body: form, credentials: "same-origin", headers: { "X-CSRF-Token": csrf }
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        if (res.ok) {
+          item.setAttribute("data-done", "1");
+          setState(item, "✓ " + res.seconds + " s");
+          item.querySelector("[data-rec]").textContent = L("again");
+        } else {
+          setState(item, res.error || L("error"), true);
+        }
+        refresh();
+      }).catch(function () { setState(item, L("error"), true); });
+    }
+    function stop() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (rec && rec.state !== "inactive") { rec.stop(); }
+    }
+    function start(item) {
+      var go = function () {
+        var mine = [], r;
+        current = item;
+        try { r = new MediaRecorder(stream); } catch (e) { setState(item, L("mic"), true); return; }
+        rec = r;
+        r.ondataavailable = function (e) { if (e.data && e.data.size) { mine.push(e.data); } };
+        r.onstop = function () {
+          var btn = item.querySelector("[data-rec]");
+          btn.classList.remove("is-recording");
+          btn.textContent = item.getAttribute("data-done") === "1" ? L("again") : L("start");
+          send(item, new Blob(mine, { type: r.mimeType || "audio/mp4" }));
+        };
+        rec.start();
+        var btn = item.querySelector("[data-rec]");
+        btn.classList.add("is-recording");
+        btn.textContent = L("stop");
+        setState(item, L("listening"));
+        timer = setTimeout(stop, 25000);
+      };
+      if (stream) { go(); return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { setState(item, L("mic"), true); return; }
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+        .then(function (s) { stream = s; go(); })
+        .catch(function () { setState(item, L("mic"), true); });
+    }
+    Array.prototype.forEach.call(box.querySelectorAll("[data-take]"), function (item) {
+      item.querySelector("[data-rec]").addEventListener("click", function () {
+        if (rec && rec.state === "recording") {
+          if (current === item) { stop(); }  // une seule phrase à la fois
+          return;
+        }
+        start(item);
+      });
+    });
+    refresh();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     reveal();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-voice-rec]"), voiceRecorder);
     Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), poll);
     Array.prototype.forEach.call(document.querySelectorAll("[data-share-video]"), shareButton);
     Array.prototype.forEach.call(document.querySelectorAll("form[data-confirm]"), confirmForm);

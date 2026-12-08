@@ -32,9 +32,10 @@ SETTING_GROUPS = {
            "image_quality_standard", "image_quality_premium", "fal_model_standard", "fal_model_premium",
            "voice_provider", "voice_model_standard", "voice_model_premium",
            "ai_video_mode", "ai_video_style", "fal_video_model", "video_clip_seconds", "sfx_mode", "fal_sfx_model",
-           "dialogue_voices"],
+           "dialogue_voices", "own_voice_mode", "fal_clone_model"],
     "prix": ["usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "price_image_standard",
              "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "price_sfx_per_second",
+             "price_clone_per_1k_chars",
              "spend_alert_eur"],
     "site": ["enabled_genres", "min_age", "max_signups_per_ip", "indexing_enabled"],
     "mail": ["smtp_host", "smtp_port", "smtp_user", "mail_from", "contact_email"],
@@ -47,9 +48,11 @@ SECRET_KEYS = ["anthropic_api_key", "openai_api_key", "fal_api_key", "stripe_sec
 CHOICES = {"image_provider": ("openai", "fal", "demo"), "voice_provider": ("openai", "demo"),
            "ai_video_mode": ("off", "admin", "all"), "video_clip_seconds": ("6", "8", "10"),
            "ai_video_style": tuple(aivideo.STYLES), "sfx_mode": ("on", "off"), "dialogue_voices": ("on", "off"),
+           "own_voice_mode": ("off", "admin", "all"),
            "text_effort": ("low", "medium", "high", "xhigh", "max")}
 NUMBERS = {"usd_to_eur", "price_text_in_per_mtok", "price_text_out_per_mtok", "price_image_standard",
            "price_image_premium", "price_voice_per_1k_chars", "price_video_per_second", "price_sfx_per_second",
+             "price_clone_per_1k_chars",
            "spend_alert_eur", "min_age",
            "max_signups_per_ip", "smtp_port"}
 

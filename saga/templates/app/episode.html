@@ -38,7 +38,7 @@
       {% if ep.expires_at %}<p class="notice notice-warn small">{{ _("Cette vidéo sera effacée le {date}. Télécharge-la avant.", date=date(ep.expires_at)) }}</p>{% endif %}
     </div>
     {% if voices %}
-      <p class="muted small voices-line">{{ _("Voix") }} : {{ _("narrateur") }} · {{ story.voice|capitalize }}{% for name, v, variant in voices %} ; {{ name }} · {{ v|capitalize }}{% if variant %} ({{ _("variante") }}){% endif %}{% endfor %}</p>
+      <p class="muted small voices-line">{{ _("Voix") }} : {{ _("narrateur") }} · {% if story.voice in ('me', 'me_all') %}{{ _("ma voix") }}{% else %}{{ story.voice|capitalize }}{% endif %}{% for name, v, variant in voices %} ; {{ name }} · {% if v == 'me' %}{{ _("ma voix") }}{% else %}{{ v|capitalize }}{% endif %}{% if variant %} ({{ _("variante") }}){% endif %}{% endfor %}</p>
     {% endif %}
 
     {% if ep.status == 'done' and (ep.final or story.single) %}

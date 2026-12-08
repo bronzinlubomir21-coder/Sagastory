@@ -21,8 +21,8 @@ from ..db import new_session, utcnow
 from ..i18n import translate
 from ..models import Episode, ModerationEvent, Story, User
 from ..plans import DEFAULT_VOICE, GENRE_NAMES, TIERS, Tier, scene_count
-from ..services import account, profile, stories
-from . import aivideo, cast, costs, images, render, sfx, voice, writer
+from ..services import account, myvoice, profile, stories
+from . import aivideo, cast, clone, costs, images, render, sfx, voice, writer
 from .providers import providers
 
 log = logging.getLogger("saga.job")
@@ -77,13 +77,14 @@ def _image(provider: str, genre: str, index: int, prompt: str, characters: str, 
 
 
 def _voice(provider: str, text: str, voice_name: str, genre: str, tier: Tier, out: Path,
-           role: cast.Role | None = None) -> float:
+           role: cast.Role | None = None, own: clone.Own | None = None) -> float:
     """Une réplique : le narrateur (role None) ou un personnage, dans sa voix (et sa variante)."""
     raw = out.with_name(out.stem + "_raw.mp3") if role and role.pitch else out
     for attempt in (1, 2):
         try:
             usd = voice.generate(provider, text=text, voice=role.voice if role else voice_name, genre=genre,
-                                 tier=tier, out=raw, character=(role.hint or role.name) if role else "")
+                                 tier=tier, out=raw, character=(role.hint or role.name) if role else "",
+                                 own=own)
             break
         except voice.VoiceError as exc:
             if not exc.retryable or attempt == 2:
@@ -92,6 +93,14 @@ def _voice(provider: str, text: str, voice_name: str, genre: str, tier: Tier, ou
     if raw != out:
         voice.shift_pitch(raw, out, role.pitch)
     return usd
+
+
+def _own_voice(db: Session, user: User, language: str) -> clone.Own | None:
+    """La voix enregistrée par l'auteur, si elle est prête et sait parler la langue de l'histoire."""
+    row = myvoice.get(db, user)
+    if not myvoice.ready(db, user) or not clone.supports(language) or row is None:
+        return None
+    return clone.Own(url=myvoice.reference_url(user.id), language=language, recorded=row.language)
 
 
 def _speakers(scenes: list[writer.Scene]) -> list[str]:
@@ -230,10 +239,16 @@ def _make(db: Session, ep: Episode) -> None:
     # 3. Voix : le narrateur garde la voix choisie, chaque personnage qui parle a la sienne
     _save(db, ep, "voice", 60)
     voice_name = story.voice or DEFAULT_VOICE.get(story.genre, "onyx")
+    own = _own_voice(db, user, story.language) if voice_name in myvoice.OWN_VOICES else None
+    if voice_name in myvoice.OWN_VOICES and own is None:  # voix effacée ou plus permise : voix du genre
+        voice_name = DEFAULT_VOICE.get(story.genre, "onyx")
     roles = cast.load(story.voice_cast)
+    if own is None:
+        roles = {k: r for k, r in roles.items() if r.voice != cast.OWN}
     several = cfg.get("dialogue_voices", db) != "off"
     if several:
         roles = cast.assign(roles, voice_name, script.cast, _speakers(scenes))
+    narrator = cast.OWN if voice_name in myvoice.OWN_VOICES else voice_name
     audio_paths = [work / f"voice_{i:03d}.mp3" for i in range(len(scenes))]
     pieces: dict[int, list[Path]] = {}
     jobs = []
@@ -245,7 +260,7 @@ def _make(db: Session, ep: Episode) -> None:
         jobs += [(i, text, role, paths[j]) for j, (role, text) in enumerate(parts)]
     scene_usd = [0.0] * len(scenes)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {pool.submit(_voice, prov["voice"], text, voice_name, story.genre, tier, path, role): i
+        futures = {pool.submit(_voice, prov["voice"], text, narrator, story.genre, tier, path, role, own): i
                    for i, text, role, path in jobs}
         for count, fut in enumerate(as_completed(futures), 1):
             scene_usd[futures[fut]] += fut.result() or 0.0
@@ -254,7 +269,7 @@ def _make(db: Session, ep: Episode) -> None:
         if len(paths) > 1:
             voice.join(paths, audio_paths[i])
         if scene_usd[i]:
-            spent += costs.record(db, provider=prov["voice"], kind="voice", usd=scene_usd[i],
+            spent += costs.record(db, provider="fal" if own else prov["voice"], kind="voice", usd=scene_usd[i],
                                   detail=f"{tier.key} #{i + 1}", user_id=user.id, episode_id=ep.id)
     ep.cost_micros = spent
     db.commit()

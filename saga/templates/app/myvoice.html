@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% block title %}{{ _("Ma voix") }} · SagaStory{% endblock %}
+{% block main %}
+<section class="wrap narrow pad">
+  <p class="eyebrow"><a href="/app/compte">{{ _("Mon compte") }}</a></p>
+  <h1>{{ _("Ma voix") }}</h1>
+
+  {% if row and row.status == 'ready' %}
+    <div class="card">
+      <h2>{{ _("Ta voix est prête") }}</h2>
+      <p>{{ _("Quand tu crées une histoire, choisis « Ma voix » : tu deviens le narrateur. Avec « Ma voix pour tout le monde », chaque personnage parle aussi avec ta voix, transformée pour qu'on n'entende jamais deux fois la même.") }}</p>
+      <audio controls preload="none" src="/app/ma-voix/ecouter.mp3"></audio>
+      <p class="muted small">{{ _("Enregistrée le {date}, avec ton accord lu à voix haute. Elle ne sert qu'à tes propres vidéos.", date=date(row.consent_at)) }}</p>
+      <p class="actions"><a class="btn" href="/app/nouvelle">{{ _("Nouvelle histoire") }}</a></p>
+    </div>
+    <form method="post" action="/app/ma-voix/commencer" class="card" data-confirm="{{ _('Réenregistrer ta voix ? L’enregistrement actuel sera effacé.') }}">
+      {{ m.csrf_field() }}
+      <p class="muted small">{{ _("Pas satisfait du résultat ? Tu peux recommencer dans un endroit plus calme.") }}</p>
+      <button class="btn btn-ghost btn-sm" type="submit">{{ _("Réenregistrer ma voix") }}</button>
+    </form>
+
+  {% elif row and row.status == 'recording' %}
+    <div class="card">
+      <h2>{{ _("Lis chaque phrase à voix haute") }}</h2>
+      <p class="muted small">{{ _("Mets-toi dans un endroit calme, téléphone à 20 cm de ta bouche. Appuie sur « Enregistrer », lis la phrase naturellement, puis appuie sur « Arrêter ». Tu peux refaire une phrase autant de fois que tu veux.") }}</p>
+      <p><strong data-count>{{ takes|length }} / {{ lines|length }}</strong> {{ _("phrases enregistrées") }}</p>
+      <ol class="takes" data-voice-rec data-url="/app/ma-voix/prise/"
+          data-label-start="{{ _('● Enregistrer') }}" data-label-stop="{{ _('■ Arrêter') }}"
+          data-label-again="{{ _('↻ Refaire') }}" data-label-listening="{{ _('Je t’écoute…') }}"
+          data-label-sending="{{ _('Vérification…') }}" data-label-error="{{ _('Envoi impossible. Réessaie.') }}"
+          data-label-mic="{{ _('Micro indisponible : autorise le micro pour ce site dans les réglages de ton navigateur.') }}">
+        {% for line in lines %}
+          <li class="take" data-take="{{ loop.index0 }}" data-done="{{ '1' if loop.index0 in takes else '0' }}">
+            {% if loop.first %}<p class="take-label">{{ _("Ton accord") }}</p>{% endif %}
+            <p class="take-text">« {{ line }} »</p>
+            <button class="btn btn-sm{% if loop.index0 not in takes %} btn-ghost{% endif %}" type="button" data-rec>{% if loop.index0 in takes %}{{ _("↻ Refaire") }}{% else %}{{ _("● Enregistrer") }}{% endif %}</button>
+            <span class="take-state" data-state>{% if loop.index0 in takes %}✓ {{ takes[loop.index0] }} s{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+    <form method="post" action="/app/ma-voix/terminer" class="card form">
+      {{ m.csrf_field() }}
+      <label class="check"><input type="checkbox" name="accord" value="1" required> {{ _("C'est bien ma voix. J'ai 18 ans ou plus et j'accepte que SagaStory l'utilise pour fabriquer mes propres vidéos. Je peux la supprimer à tout moment.") }}</label>
+      <button class="btn btn-block" type="submit" data-voice-finish{% if takes|length < lines|length %} disabled{% endif %}>{{ _("Terminer et créer ma voix") }}</button>
+    </form>
+
+  {% else %}
+    <div class="card">
+      <h2>{{ _("Raconte tes histoires avec ta propre voix") }}</h2>
+      <p>{{ _("En 3 minutes, tu lis à voix haute une phrase d'accord puis quelques phrases tirées au hasard. Nous en faisons un court extrait qui permet de faire parler ta voix dans tes vidéos.") }}</p>
+      <ul class="small">
+        <li>{{ _("Seulement ta propre voix, enregistrée en direct : on ne peut pas importer un fichier.") }}</li>
+        <li>{{ _("Seulement pour tes vidéos à toi : personne d'autre ne peut l'utiliser.") }}</li>
+        <li>{{ _("Pour fabriquer les vidéos, l'extrait est envoyé à notre prestataire de synthèse vocale (fal.ai), le temps de la fabrication.") }}</li>
+        <li>{{ _("Tu peux la supprimer à tout moment ; elle est aussi effacée avec ton compte.") }}</li>
+      </ul>
+      <form method="post" action="/app/ma-voix/commencer">
+        {{ m.csrf_field() }}
+        <button class="btn" type="submit">{{ _("Commencer l'enregistrement") }}</button>
+      </form>
+    </div>
+  {% endif %}
+
+  {% if row %}
+    <form method="post" action="/app/ma-voix/supprimer" class="card danger-zone" data-confirm="{{ _('Supprimer ta voix ? Tes enregistrements seront effacés tout de suite.') }}">
+      {{ m.csrf_field() }}
+      <button class="btn btn-ghost btn-sm" type="submit">{{ _("Supprimer ma voix") }}</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

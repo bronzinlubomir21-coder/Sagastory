@@ -14,7 +14,17 @@ from .. import audit
 from ..emails import send_email
 from ..i18n import translate
 from ..models import Donation, Episode, StoryShare, User
-from . import billing, registry, stories
+from . import billing, myvoice, registry, stories
+
+
+def _voice_export(db: Session, user: User) -> dict | None:
+    row = myvoice.get(db, user)
+    if row is None:
+        return None
+    return {"etat": "prête" if row.status == "ready" else "enregistrement en cours",
+            "accord_lu": row.consent_text, "accord_le": row.consent_at.isoformat() if row.consent_at else None,
+            "duree_extrait_secondes": row.seconds,
+            "note": "L'extrait de ta voix s'écoute et se supprime depuis « Ma voix »."}
 
 
 def export_data(db: Session, user: User) -> str:
@@ -61,6 +71,7 @@ def export_data(db: Session, user: User) -> str:
                                      .order_by(StoryShare.created_at)).all()
             ],
         },
+        "ma_voix": _voice_export(db, user),
         "dons": [
             {"montant_euros": d.amount_cents / 100, "le": d.created_at.isoformat() if d.created_at else None}
             for d in db.scalars(select(Donation).where(Donation.user_id == user.id)
@@ -77,6 +88,7 @@ def delete_account(db: Session, user: User, actor: str) -> None:
     billing.cancel_now(db, user)
     registry.on_delete(db, user)  # empreinte de l'adresse seulement : numéro client et essai déjà utilisé
     stories.delete_user_files(user.id)
+    myvoice.delete_files(user.id)  # la voix enregistrée, s'il y en a une
     db.delete(user)
     audit.log(db, actor, "compte_supprime", number)
     db.commit()

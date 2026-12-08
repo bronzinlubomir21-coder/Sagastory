@@ -15,13 +15,13 @@ from ..config import get_settings
 from ..db import get_db, utcnow
 from ..i18n import UI_LANGS, translate
 from ..models import Episode, Story, User, UserSession
-from ..pipeline import cast
+from ..pipeline import cast, clone
 from ..pipeline.providers import pipeline_ready
 from ..pipeline.queue import enqueue_episode
 from ..plans import (DEFAULT_VOICE, GENRES, PACKS, PLANS, STORY_LANGUAGES, TIERS, VOICE_INFO, VOICE_SAMPLE,
                      VOICES)
 from ..security import LANG_COOKIE, hash_password, password_problem, verify_password
-from ..services import account, billing, company, deletion, profile, sharing, stories, tokens
+from ..services import account, billing, company, deletion, myvoice, profile, sharing, stories, tokens
 from ..web import cookie_secure, csrf_guard, redirect, render, require_user, start_session
 from .auth import EMAIL_RE, PASSWORD_ERRORS
 
@@ -172,7 +172,8 @@ def _new_form(request: Request, db: Session, user: User, error: str | None = Non
                   voice_choice=plan.voice_choice, tier=TIERS[plan.tier], blocked=can_start_preview(db, user),
                   idea=values.get("idea", ""), genre=values.get("genre", ""),
                   language=values.get("language", user.lang), voice=values.get("voice", ""),
-                  kind=values.get("kind", "series"))
+                  kind=values.get("kind", "series"), own_ready=myvoice.ready(db, user),
+                  own_allowed=myvoice.allowed(db, user), own_voice=values.get("own_voice", ""))
 
 
 def can_start_preview(db: Session, user: User) -> str | None:
@@ -190,12 +191,12 @@ def new_story_form(request: Request, db: Session = Depends(get_db), user: User =
 
 @router.post("/nouvelle")
 def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), language: str = Form(""),
-              voice: str = Form(""), kind: str = Form("series"), db: Session = Depends(get_db),
-              user: User = Depends(require_user)):
+              voice: str = Form(""), kind: str = Form("series"), own_voice: str = Form(""),
+              db: Session = Depends(get_db), user: User = Depends(require_user)):
     idea = " ".join(idea.split())
     single = kind == "single"  # vidéo seule : une histoire complète, avec sa fin
     values = {"idea": idea, "genre": genre, "language": language, "voice": voice,
-              "kind": "single" if single else "series"}
+              "kind": "single" if single else "series", "own_voice": own_voice}
     plan = account.effective_plan(user)
     genres = enabled_genres(db)
     if genre not in genres:
@@ -204,6 +205,14 @@ def new_story(request: Request, idea: str = Form(""), genre: str = Form(""), lan
         language = user.lang
     if not plan.voice_choice or voice not in VOICES:
         voice = ""
+    if own_voice in myvoice.OWN_VOICES:
+        if not myvoice.ready(db, user):
+            own_voice = ""
+        elif not clone.supports(language):
+            return _new_form(request, db, user, "Ta voix ne sait pas encore parler cette langue : choisis une "
+                                                "autre langue ou une autre voix.", 400, **values)
+        else:
+            voice = own_voice  # ma voix (narrateur) ou ma voix pour tout le monde
     if len(idea) < 5:
         return _new_form(request, db, user, "Décris ton idée en une phrase (au moins 5 caractères).", 400, **values)
     if len(idea) > 500:
@@ -479,7 +488,8 @@ def _account(request: Request, db: Session, user: User, errors: dict | None = No
              biz_form: dict | None = None):
     return render(request, "app/account.html", status_code=status, errors=errors or {},
                   q=quota_view(db, user), plans=PLANS, packs=PACKS, min_age=cfg.get_int("min_age", db),
-                  countries=company.COUNTRIES, biz_form=biz_form or _biz_form(user))
+                  countries=company.COUNTRIES, biz_form=biz_form or _biz_form(user),
+                  voice_allowed=myvoice.allowed(db, user), voice_row=myvoice.get(db, user))
 
 
 def _biz_form(user: User) -> dict:

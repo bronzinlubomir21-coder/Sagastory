@@ -40,6 +40,10 @@ FLASH = {
     "shared": "Le projet est partagé. La personne a été prévenue par e-mail.",
     "share_stopped": "Le partage est arrêté.",
     "share_hidden": "Le projet partagé est retiré de ta liste.",
+    "voice_ready": "Ta voix est prête ! Choisis « Ma voix » en créant une histoire.",
+    "voice_deleted": "Ta voix et tes enregistrements sont supprimés.",
+    "voice_consent": "Coche la case d'accord pour créer ta voix.",
+    "voice_missing": "Il manque des phrases : enregistre-les toutes avant de terminer.",
     "account_deleted": "Ton compte et toutes tes données sont supprimés.",
     "deletion_sent": "Si un compte existe avec cette adresse, un e-mail de confirmation vient de partir.",
     "message_sent": "Message envoyé. Nous te répondons par e-mail.",
@@ -67,7 +71,7 @@ FLASH = {
     "stripe_bad_whsec": "Le secret du webhook commence par whsec_. Le plus simple : laisse ce champ vide "
                         "et clique sur « Initialiser Stripe », il se remplit tout seul.",
 }
-FLASH_ERRORS = {"link_invalid", "error", "too_many", "stripe_pk", "stripe_bad_key", "stripe_bad_whsec"}
+FLASH_ERRORS = {"voice_consent", "voice_missing", "link_invalid", "error", "too_many", "stripe_pk", "stripe_bad_key", "stripe_bad_whsec"}
 
 MONTHS = {
     "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
